@@ -106,8 +106,7 @@ void AuthorityStore::promote(const AcceptedObservation& accepted,
   // promote (passive OEM observation, recovery/boot/manual query) replaces the
   // anchor — so Confirmed + LocallyAnchored here means nothing but heartbeats
   // has touched authority since our own timer command was confirmed.
-  const bool retain_local_timer =
-      local_timer_survives_heartbeat(accepted, now_ms);
+  const bool retain_local_timer = local_timer_survives_heartbeat(accepted);
   ++revision_;
   // ConfirmedStateAuthority denotes observational corroboration, not
   // authenticity; the OEM protocol carries no way to prove origin. See SECURITY.md.
@@ -146,6 +145,11 @@ void AuthorityStore::promote(const AcceptedObservation& accepted,
   if (retain_local_timer) {
     // timer_ stays the existing LocallyAnchoredTimerAuthority: same anchor,
     // same expiry, same owning transaction. Only the state evidence advances.
+    // This holds even when the anchor is already due: a heartbeat whose
+    // consensus completes at/after the deadline but before poll() observed it
+    // must leave that deadline in place, so the next poll() still invalidates
+    // authority and arms the timer-expiry recovery from the ORIGINAL deadline
+    // instead of re-arming a fresh full-duration one (PR #52 review).
   } else if (duration == Duration::Off || duration == Duration::Continuous) {
     timer_ = NoActiveTimerAuthority{duration == Duration::Off, accepted.source,
                                     accepted.observed_ms};
@@ -164,10 +168,11 @@ void AuthorityStore::promote(const AcceptedObservation& accepted,
     timer_ = ProgrammedDurationAuthority{duration, accepted.source,
                                          accepted.observed_ms};
   }
+  (void) now_ms;
 }
 
 bool AuthorityStore::local_timer_survives_heartbeat(
-    const AcceptedObservation& accepted, MonotonicMs now_ms) const {
+    const AcceptedObservation& accepted) const {
   if (accepted.source != EvidenceSource::HeartbeatQueryConsensus) return false;
   const auto* confirmed = std::get_if<ConfirmedStateAuthority>(&state_);
   const auto* local = std::get_if<LocallyAnchoredTimerAuthority>(&timer_);
@@ -177,10 +182,10 @@ bool AuthorityStore::local_timer_survives_heartbeat(
   // Any difference — another speed, another timer, Off, continuous — means the
   // fan's program changed behind our back and the anchor is void.
   if (!(accepted.state == confirmed->state)) return false;
-  if (accepted.state.duration() != local->duration) return false;
-  // An anchor at or past its estimated expiry is never revived; the expiry
-  // path owns that case (invalidate + recovery query).
-  return now_ms < local->expiry_ms;
+  // Deliberately no expiry check: an anchor still held here has not been
+  // processed by poll() yet, and dropping it would lose its deadline. The
+  // expiry path (invalidate + timer-expiry recovery) owns it at the next poll.
+  return accepted.state.duration() == local->duration;
 }
 
 void AuthorityStore::invalidate(AuthorityLossReason reason, MonotonicMs now_ms) {

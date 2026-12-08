@@ -145,8 +145,7 @@ class AuthorityStore final {
  private:
   void set_unknown(AuthorityLossReason reason, TimerLossReason timer_reason,
                    MonotonicMs now_ms);
-  bool local_timer_survives_heartbeat(const AcceptedObservation& accepted,
-                                      MonotonicMs now_ms) const;
+  bool local_timer_survives_heartbeat(const AcceptedObservation& accepted) const;
   StateAuthority state_;
   TimerAuthority timer_;
   std::optional<Speed> remembered_speed_;

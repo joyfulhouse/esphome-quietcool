@@ -273,6 +273,22 @@ CoreEffects ConfirmationCore::apply_consensus(const Consensus &value,
                                  {},
                                  {},
                                  false};
+    // A heartbeat in flight when poll() fired the estimated timer deadline
+    // straddles the fan's real expiry (the anchor is deliberately early), so
+    // its reply cannot settle it. Leave authority Unknown(EstimatedTimer-
+    // Deadline) and the bounded timer-expiry recovery armed; the tail exit
+    // routes into it (PR #52 review, issue #41).
+    const auto recovery = recovery_.snapshot();
+    const bool timer_expiry_recovery_pending =
+        recovery.cause == RecoveryCause::EstimatedTimerExpiry &&
+        recovery.phase != RecoveryPhase::Inactive &&
+        recovery.phase != RecoveryPhase::Complete &&
+        recovery.phase != RecoveryPhase::Expired;
+    if (source == EvidenceSource::HeartbeatQueryConsensus &&
+        timer_expiry_recovery_pending) {
+      enter_tail(ReturnIdle{}, value.state);
+      return effects;
+    }
     promote_authority(accepted, now_ms, effects);
     recovery_.note_consensus();
     recovery_.cancel();

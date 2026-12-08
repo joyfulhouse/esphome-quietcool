@@ -88,16 +88,23 @@ QC_TEST("authority", "matching heartbeat keeps the local anchor (issue 41)") {
   QC_CHECK_EQ(authority.timer_deadline().value(), 3600400U);
 }
 
-QC_TEST("authority", "heartbeat at or past the anchor expiry does not keep it") {
-  AuthorityStore authority;
-  authority.promote(anchored_low_1h(), 1200);
-  // Deliberately without timer_estimate_expired(): promote itself must refuse
-  // to carry an expired anchor forward.
-  authority.promote(accepted(FanState::observed(0xD1).value(),
-                             EvidenceSource::HeartbeatQueryConsensus, 3600400),
-                    3600400);
-  QC_CHECK(std::holds_alternative<ProgrammedDurationAuthority>(
-      authority.snapshot(3600400).timer));
+QC_TEST("authority", "matching heartbeat at or past the deadline keeps it due") {
+  for (const MonotonicMs at : {MonotonicMs{3600400}, MonotonicMs{3600401}}) {
+    AuthorityStore authority;
+    authority.promote(anchored_low_1h(), 1200);
+    // A heartbeat consensus completing before poll() has processed the
+    // deadline must not replace it with a fresh full-duration bound
+    // (at + 1h); the original deadline stays due (PR #52 review).
+    authority.promote(accepted(FanState::observed(0xD1).value(),
+                               EvidenceSource::HeartbeatQueryConsensus, at),
+                      at);
+    QC_CHECK_EQ(authority.timer_deadline().value(), 3600400U);
+    const auto due = authority.timer_estimate_expired(at);
+    QC_CHECK_EQ(due.status, TimerExpiryStatus::Due);
+    const auto snapshot = authority.snapshot(at);
+    QC_CHECK_EQ(std::get<UnknownStateAuthority>(snapshot.state).reason,
+                AuthorityLossReason::EstimatedTimerDeadline);
+  }
 }
 
 QC_TEST("authority", "only a heartbeat source keeps the local anchor") {

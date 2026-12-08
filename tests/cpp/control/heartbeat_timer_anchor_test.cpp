@@ -183,5 +183,144 @@ QC_TEST("heartbeat_timer",
       snapshot.authority.timer));
 }
 
+// --- Heartbeat straddling the anchored deadline (PR #52 review) -----------
+//
+// RX is delivered through on_frame() and the estimated expiry only through
+// poll(), so a heartbeat's consensus can complete at or after the anchored
+// deadline E either before any poll() has observed E (RxFirst) or after poll()
+// already fired the expiry (PollFirst). In every interleaving the original
+// deadline must still invalidate authority and drive the bounded
+// timer-expiry recovery query; the heartbeat reply must neither re-arm a
+// fresh full-duration deadline nor cancel that recovery.
+
+enum class Interleaving : std::uint8_t { RxFirst, PollFirst };
+
+constexpr MonotonicMs kAnchoredExpiryMs = kCommandCompleteMs + kHours8Ms;
+
+struct StraddleResult final {
+  CoreSnapshot after_consensus;
+  std::optional<TxRequest> recovery_query;
+  MonotonicMs recovery_query_ms{0};
+};
+
+// Heartbeat whose second (consensus-completing) candidate lands at
+// E + consensus_offset; the first candidate is 60 ms earlier.
+StraddleResult straddle_expiry(ConfirmationCore& core,
+                               std::int64_t consensus_offset,
+                               Interleaving order, std::uint8_t reply) {
+  const MonotonicMs consensus_ms =
+      static_cast<MonotonicMs>(static_cast<std::int64_t>(kAnchoredExpiryMs) +
+                               consensus_offset);
+  const MonotonicMs first_ms = consensus_ms - kMinIndependentCandidateGapMs;
+  const MonotonicMs start_ms = consensus_ms - 660;
+  core.request_heartbeat(start_ms, kHeartbeatIntervalMs);
+  const auto query = anchor_tx(core.poll(start_ms));
+  QC_CHECK(query.has_value());
+  QC_CHECK_EQ(query->reason, TxReason::HeartbeatQuery);
+  core.on_tx_started(query->token, start_ms);
+  core.on_tx_complete(query->token, start_ms + 400);
+  const auto frame = anchor_frame(reply);
+  core.on_frame(ByteView(frame.bytes), first_ms);
+  if (order == Interleaving::PollFirst) {
+    // poll() observes the deadline while the heartbeat is still listening.
+    core.poll(kAnchoredExpiryMs);
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(
+        core.snapshot(kAnchoredExpiryMs).authority.state));
+  } else {
+    core.poll(consensus_ms - 1);
+  }
+  core.on_frame(ByteView(frame.bytes), consensus_ms);
+  StraddleResult result{core.snapshot(consensus_ms), std::nullopt, 0};
+  for (MonotonicMs now = consensus_ms; now <= consensus_ms + 10000;
+       now += 10) {
+    if (const auto request = anchor_tx(core.poll(now))) {
+      result.recovery_query = request;
+      result.recovery_query_ms = now;
+      break;
+    }
+  }
+  return result;
+}
+
+StraddleResult straddle_expiry(std::int64_t consensus_offset,
+                               Interleaving order, std::uint8_t reply) {
+  auto core = anchored_core();
+  return straddle_expiry(core, consensus_offset, order, reply);
+}
+
+void check_original_deadline_recovers(const StraddleResult& result) {
+  // The anchored deadline was never replaced by a fresh full-duration one.
+  if (const auto* programmed = std::get_if<ProgrammedDurationAuthority>(
+          &result.after_consensus.authority.timer))
+    QC_CHECK(programmed->observed_ms + kHours8Ms <= kAnchoredExpiryMs);
+  // The bounded timer-expiry recovery query still goes out, anchored to the
+  // original deadline (it is due within its max age of E).
+  QC_CHECK(result.recovery_query.has_value());
+  if (!result.recovery_query) return;
+  QC_CHECK_EQ(result.recovery_query->reason,
+              TxReason::TimerExpiryRecoveryQuery);
+  QC_CHECK(result.recovery_query_ms >= kAnchoredExpiryMs);
+  QC_CHECK(result.recovery_query_ms <=
+           kAnchoredExpiryMs + kTimerExpiryRecoveryMaxAgeMs);
+}
+
+QC_TEST("heartbeat_timer",
+        "heartbeat consensus 1 ms before the deadline still recovers at it") {
+  check_original_deadline_recovers(
+      straddle_expiry(-1, Interleaving::RxFirst, kLow8h));
+}
+
+QC_TEST("heartbeat_timer",
+        "heartbeat consensus at the deadline before poll keeps its recovery") {
+  check_original_deadline_recovers(
+      straddle_expiry(0, Interleaving::RxFirst, kLow8h));
+}
+
+QC_TEST("heartbeat_timer",
+        "heartbeat consensus 1 ms after the deadline before poll keeps its recovery") {
+  check_original_deadline_recovers(
+      straddle_expiry(1, Interleaving::RxFirst, kLow8h));
+}
+
+QC_TEST("heartbeat_timer",
+        "heartbeat consensus after poll fired the expiry does not cancel recovery") {
+  for (const std::int64_t offset : {1, 100, 250}) {
+    const auto result =
+        straddle_expiry(offset, Interleaving::PollFirst, kLow8h);
+    // The straddling reply cannot settle the expiry: authority stays Unknown
+    // until the timer-expiry recovery query answers.
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(
+        result.after_consensus.authority.state));
+    QC_CHECK_EQ(std::get<UnknownStateAuthority>(
+                    result.after_consensus.authority.state).reason,
+                AuthorityLossReason::EstimatedTimerDeadline);
+    check_original_deadline_recovers(result);
+  }
+}
+
+QC_TEST("heartbeat_timer",
+        "straddling heartbeat then expiry recovery confirms the real state") {
+  for (const auto order : {Interleaving::RxFirst, Interleaving::PollFirst}) {
+    auto core = anchored_core();
+    const auto result = straddle_expiry(core, 1, order, kLow8h);
+    QC_CHECK(result.recovery_query.has_value());
+    if (!result.recovery_query) continue;
+    // The fan's own timer has run out by the time the recovery query asks.
+    const MonotonicMs at = result.recovery_query_ms;
+    core.on_tx_started(result.recovery_query->token, at);
+    core.on_tx_complete(result.recovery_query->token, at + 400);
+    anchor_consensus(core, 0xD0, at + 600);
+    const auto authority = core.snapshot(at + 700).authority;
+    const auto* confirmed =
+        std::get_if<ConfirmedStateAuthority>(&authority.state);
+    QC_CHECK(confirmed != nullptr);
+    if (confirmed == nullptr) continue;
+    QC_CHECK_EQ(confirmed->source,
+                EvidenceSource::TimerExpiryRecoveryConsensus);
+    const auto* none = std::get_if<NoActiveTimerAuthority>(&authority.timer);
+    QC_CHECK(none != nullptr && none->confirmed_off);
+  }
+}
+
 }  // namespace
 }  // namespace quietcool
