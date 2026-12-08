@@ -1803,6 +1803,8 @@ The complete <code>EvidenceSource</code> enum is:
 | <code>TimerExpiryRecoveryConsensus</code> | timer-expiry recovery query TX start | yes | no |
 | <code>PostCommandConsensus</code> | command burst completion | policy-dependent | yes, if matching local timer command |
 | <code>FallbackQueryConsensus</code> | fallback query TX start plus owning command attempt | policy-dependent | yes, if matching local timer command |
+| <code>PassiveObservationConsensus</code> | overheard OEM command plus independent reply burst | yes | no |
+| <code>HeartbeatQueryConsensus</code> | heartbeat query TX start | yes | no; may only *retain* an existing local anchor (see 10.8) |
 | <code>ExternalDiagnostic</code> | none | no | no |
 | <code>RestoredHint</code> | previous boot | no | no |
 
@@ -1969,11 +1971,13 @@ Only the following transitions are legal:
 | any | externally prioritized strict state | Unknown(ExternalStateTraffic) | only outside a local epoch or in a direct-query pre-window; observation diagnostic only |
 | any | contradictory tail | Unknown(ContradictoryTail) | accepted prior state is withdrawn |
 | Unknown or Revalidating | accepted query consensus | Confirmed | timer constructed independently |
+| Confirmed | accepted query or passive consensus | Confirmed | timer constructed independently, except the heartbeat row below |
 | Unknown | accepted matching transaction consensus | Confirmed | transaction becomes Confirmed |
 | Unknown | safe nonmatching consensus during OFF transaction | Confirmed observed state | OFF transaction continues |
 | Unknown | safe nonmatching consensus with future ON retry | Unknown | never publish an OFF mismatch |
 | Unknown | ambiguous prior-state echo | Unknown | transaction retries; prior snapshot retained |
 | Unknown | possible OEM running mismatch on ON | Unknown(AmbiguousOemYield) | transaction terminal |
+| Confirmed local timer | heartbeat query consensus with the identical state (speed and duration) before the anchored expiry | Confirmed, local timer retained | issue #41; anchor and expiry unchanged, state evidence and revision advance. Any other program, any other query source, or a reply at/after expiry constructs the timer independently as for every other query consensus |
 | Confirmed local timer | estimated deadline | Unknown(EstimatedTimerDeadline) | never Confirmed OFF; schedule one bounded jittered observation query at the next RF-safe opportunity |
 | Revalidating | manual query timeout | Unknown(ConsensusTimeout) | previous is diagnostic only |
 | any | terminal radio failure | Unknown(RadioUnavailable) | no guessed state |

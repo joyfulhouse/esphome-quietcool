@@ -97,6 +97,17 @@ void AuthorityStore::bind_manual_query_token(TxToken token) {
 
 void AuthorityStore::promote(const AcceptedObservation& accepted,
                              MonotonicMs now_ms) {
+  // Issue #41: a periodic heartbeat reply that re-confirms exactly the program
+  // this controller anchored must not discard the local countdown. Decided
+  // BEFORE state_ is overwritten, because "still confirmed since the anchor"
+  // is a property of the prior state. Every authority loss (OEM query or
+  // external state traffic, a new local command, manual Refresh, estimated
+  // expiry) leaves state_ non-Confirmed or timer_ non-anchored, and every other
+  // promote (passive OEM observation, recovery/boot/manual query) replaces the
+  // anchor — so Confirmed + LocallyAnchored here means nothing but heartbeats
+  // has touched authority since our own timer command was confirmed.
+  const bool retain_local_timer =
+      local_timer_survives_heartbeat(accepted, now_ms);
   ++revision_;
   // ConfirmedStateAuthority denotes observational corroboration, not
   // authenticity; the OEM protocol carries no way to prove origin. See SECURITY.md.
@@ -132,7 +143,10 @@ void AuthorityStore::promote(const AcceptedObservation& accepted,
     confirmed_capability_ = accepted.capability;
   const auto duration = accepted.state.duration();
   const auto duration_anchor = duration_ms(duration);
-  if (duration == Duration::Off || duration == Duration::Continuous) {
+  if (retain_local_timer) {
+    // timer_ stays the existing LocallyAnchoredTimerAuthority: same anchor,
+    // same expiry, same owning transaction. Only the state evidence advances.
+  } else if (duration == Duration::Off || duration == Duration::Continuous) {
     timer_ = NoActiveTimerAuthority{duration == Duration::Off, accepted.source,
                                     accepted.observed_ms};
   } else if (duration_anchor && accepted.anchors_local_timer &&
@@ -150,7 +164,23 @@ void AuthorityStore::promote(const AcceptedObservation& accepted,
     timer_ = ProgrammedDurationAuthority{duration, accepted.source,
                                          accepted.observed_ms};
   }
-  (void) now_ms;
+}
+
+bool AuthorityStore::local_timer_survives_heartbeat(
+    const AcceptedObservation& accepted, MonotonicMs now_ms) const {
+  if (accepted.source != EvidenceSource::HeartbeatQueryConsensus) return false;
+  const auto* confirmed = std::get_if<ConfirmedStateAuthority>(&state_);
+  const auto* local = std::get_if<LocallyAnchoredTimerAuthority>(&timer_);
+  if (confirmed == nullptr || local == nullptr) return false;
+  // Exact program match: same lower-six-bit state (speed AND duration nibble)
+  // as the confirmed state, and the same duration the anchor was set for.
+  // Any difference — another speed, another timer, Off, continuous — means the
+  // fan's program changed behind our back and the anchor is void.
+  if (!(accepted.state == confirmed->state)) return false;
+  if (accepted.state.duration() != local->duration) return false;
+  // An anchor at or past its estimated expiry is never revived; the expiry
+  // path owns that case (invalidate + recovery query).
+  return now_ms < local->expiry_ms;
 }
 
 void AuthorityStore::invalidate(AuthorityLossReason reason, MonotonicMs now_ms) {
