@@ -39,7 +39,7 @@ other ESPHome external component, from your existing ESPHome Device Builder
 
    ```yaml
    external_components:
-     - source: github://joyfulhouse/esphome-quietcool@v0.3.1
+     - source: github://joyfulhouse/esphome-quietcool@v0.3.2
        components: [quietcool]
    ```
 
