@@ -58,7 +58,7 @@ Both need a **433 MHz antenna** connected before transmitting.
 
 ## Quick start (C++ build)
 
-Four `quietcool-cpp-*.yaml` configs live at the repository root:
+Five `quietcool-cpp-*.yaml` configs live at the repository root:
 
 | File | Use it when |
 | --- | --- |
