@@ -27,13 +27,14 @@ class RecoveryScheduler final {
  public:
   explicit RecoveryScheduler(std::uint32_t jitter_seed = 0)
       : jitter_seed_(jitter_seed) {}
-  void arm_from_oem_activity(MonotonicMs now_ms);
+  void arm_from_oem_activity(MonotonicMs now_ms, bool repeat = false);
   void arm_from_timer_expiry(MonotonicMs timer_deadline_ms);
   void cancel();
   RecoveryDue poll(MonotonicMs now_ms) const;
   void note_query_started(MonotonicMs now_ms);
   void note_consensus();
   bool corroborate_report(FanState state, MonotonicMs now_ms);
+  void defer_retry_after(MonotonicMs last_activity_ms);
   void note_empty_window(MonotonicMs epoch_anchor_ms);
   RecoverySnapshot snapshot() const;
  private:
