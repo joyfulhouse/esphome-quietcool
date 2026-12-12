@@ -16,15 +16,20 @@
 
 The V3 config reproduces the exact same radio profile (2-FSK, 2400 bps, ±10 kHz,
 sync `2D D4`, variable length) via ESPHome's `sx126x` component, and it compiles.
-It is **not yet verified on hardware** — confirm these on first bring-up (all
-flagged inline in the YAML as `PIN CONFIDENCE`):
+The experimental C++ harness has [one V3.2 report](https://github.com/joyfulhouse/esphome-quietcool/issues/49)
+with a two-speed fan and 58.6 kHz RX bandwidth. That does not validate the
+legacy YAML, other revisions, three-speed fans or the battery circuit.
+
+To run that bring-up and report results, follow
+[v3-bringup.md](v3-bringup.md) with the flashable
+[`quietcool-cpp-lora-v3-bringup.yaml`](../quietcool-cpp-lora-v3-bringup.yaml).
 
 | Item | Assumption | Confidence |
 | --- | --- | --- |
 | Radio pins (CS 8, BUSY 13, DIO1 14, RST 12, SPI 9/10/11) | ESPHome catalog + community | High |
 | TCXO 1.8 V + DIO2 RF switch | required for SX1262 module | High |
 | OLED (SDA 17, SCL 18, RST 21) + Vext GPIO36 (active-low) | catalog | High |
-| Status-LED polarity (GPIO35) | pin known, polarity unconfirmed | Medium |
+| Status-LED polarity (GPIO35) | active-high on the V3.2 in #49 | Confirm per revision |
 | VBAT ADC (GPIO1, enable GPIO37, ÷ 4.9) | community, untested | Medium |
 | RX filter bandwidth (58.6 kHz) | nearest FSK-legal SX1262 value to the live-validated SX1278 50 kHz setting | Tune on bench |
 
@@ -49,7 +54,7 @@ Receive bandwidth is an RX-only noise/selectivity setting; it does not alter the
 | Target | Checked-in setting | Hardware status |
 | --- | --- | --- |
 | TTGO V2.1 / SX1278 public template | Explicit 50 kHz | Query/reply and confirmation verified on a real fan |
-| V3 / SX1262 public template | Explicit 58.6 kHz (nearest FSK-legal value to 50 kHz) | Compiles; awaiting hardware bring-up |
+| V3 / SX1262 public template | Explicit 58.6 kHz (nearest FSK-legal value to 50 kHz) | C++ harness tested on one V3.2 (#49) |
 
 The recovered 2400 bps, ±10 kHz-deviation signal occupies roughly 22 kHz by
 Carson's rule, so 50 kHz leaves useful margin while admitting substantially

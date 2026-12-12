@@ -41,12 +41,14 @@ jobs:
         run: esphome config quietcool-cpp-example.yaml
       - name: esphome config (C++ / SX126x)
         run: esphome config quietcool-cpp-example-sx126x.yaml
+      - name: esphome config (C++ / V3 bring-up)
+        run: esphome config quietcool-cpp-lora-v3-bringup.yaml
       # The primary deployable config and the diagnostic harness that packages
       # it used to be absent from this workflow entirely, while the README
       # claimed CI covered every checked-in target. They are validated here;
       # they are NOT compiled, so their display/entity lambdas are only ever
       # built by the pre-PR checklist in CONTRIBUTING.md. Closing that
-      # remaining gap costs a third ESP-IDF build — do it deliberately, not by
+      # remaining gap costs another ESP-IDF build — do it deliberately, not by
       # editing the README.
       - name: esphome config (C++ / primary deployable)
         run: esphome config quietcool-cpp-lora32.yaml
@@ -56,6 +58,8 @@ jobs:
         run: esphome compile quietcool-cpp-example.yaml
       - name: Compile (C++ / SX126x)
         run: esphome compile quietcool-cpp-example-sx126x.yaml
+      - name: Compile (C++ / V3 bring-up)
+        run: esphome compile quietcool-cpp-lora-v3-bringup.yaml
 
   legacy-yaml:
     name: Frozen YAML targets

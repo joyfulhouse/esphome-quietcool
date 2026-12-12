@@ -12,8 +12,8 @@ minutes, most of it waiting for the first compile.
   - **LilyGO TTGO LoRa32 V2.1, 433 MHz** (SX1278) — the verified reference
     board: <https://amzn.to/4vBvqOU>
   - **HiLetgo / Heltec ESP32 LoRa V3** (SX1262): <https://amzn.to/4wagWqi> —
-    config/compile validated with ESPHome 2026.7.0, awaiting hardware
-    verification
+    experimental [C++ hardware test harness](docs/v3-bringup.md), with one
+    V3.2 field report (#49)
 - A **433 MHz antenna**, attached **before** the board ever transmits (keying
   the PA into an open antenna port can damage it — both linked kits include one)
 - A USB data cable
@@ -389,7 +389,8 @@ manual Refresh confirmed Off; three rapid HA Off calls then joined one
 transaction that used one Off burst plus one query and confirmed `90` after one
 command and one query. HA recorded no fan or interlock state transitions during
 the test. This validates the corrected RF/entity behavior on SX1278 but is not
-an independent motor measurement. The V3 build still awaits hardware testing.
+an independent motor measurement. See the [V3 bring-up guide](docs/v3-bringup.md)
+for separate SX1262 results and limitations.
 
 `tx_burst` is a bounded queue (`max_runs: 5`). ESPHome may reject an execution
 beyond that capacity, so the firmware does not promise that every rapid press
