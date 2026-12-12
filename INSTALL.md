@@ -39,7 +39,7 @@ other ESPHome external component, from your existing ESPHome Device Builder
 
    ```yaml
    external_components:
-     - source: github://joyfulhouse/esphome-quietcool@v0.3.1
+     - source: github://joyfulhouse/esphome-quietcool@v0.3.2
        components: [quietcool]
    ```
 
@@ -204,7 +204,10 @@ replaced by whichever lone fan happened to transmit. Full details are in the
   The read-only `Timer Remaining` sensor and the OLED countdown reflect a timer
   only after this controller's own exchange is query-confirmed (gated by
   `Timer State Known`); a passively heard report showing an active timer has
-  unknown age and cannot authorize a countdown.
+  unknown age and cannot authorize a countdown. The countdown survives the
+  periodic heartbeat while the fan keeps reporting the same program, and is
+  cleared by any OEM remote activity (see the
+  [Entity reference](#entity-reference)).
 
 ## 6. Optional: temperatures on the OLED
 
@@ -322,6 +325,15 @@ transaction leaves the timer unknown. A trusted countdown is armed only when a
 locally initiated timer command is confirmed and anchored to that command's
 completion time. Its estimated expiry invalidates fan/timer authority and
 publishes no guessed Off because the fan sends no RF expiry event.
+
+A periodic heartbeat reply that reports exactly the program this controller
+set (same speed and same timer) keeps the countdown running. Any OEM remote
+activity heard since the timer was set — including just waking the remote,
+which sends a status query — clears the countdown: the fan's later reply
+cannot prove the remote did not restart its timer, so `Timer Remaining`
+becomes unavailable and `Fan Timer Remaining Known` turns off until this
+controller sets a timer again. `Timer State Known` (the programmed duration)
+returns as soon as the fan's reply is confirmed.
 
 `Fan Confirmed Off` proves the last authoritative query consensus was Off and
 is forced false on every detected invalidation. It is not a continuous motor

@@ -62,6 +62,98 @@ QC_TEST("authority", "estimated expiry invalidates and never confirms OFF") {
               AuthorityLossReason::EstimatedTimerDeadline);
 }
 
+AcceptedObservation anchored_low_1h() {
+  auto value = accepted(FanState::observed(0xD1).value(),
+                        EvidenceSource::PostCommandConsensus, 1200);
+  value.transaction = TransactionId(2);
+  value.attempt = AttemptNumber(1);
+  value.command_completed_ms = 400;
+  value.anchors_local_timer = true;
+  return value;
+}
+
+QC_TEST("authority", "matching heartbeat keeps the local anchor (issue 41)") {
+  AuthorityStore authority;
+  authority.promote(anchored_low_1h(), 1200);
+  authority.promote(accepted(FanState::observed(0xD1).value(),
+                             EvidenceSource::HeartbeatQueryConsensus, 600000),
+                    600000);
+  const auto snapshot = authority.snapshot(600000);
+  const auto& state = std::get<ConfirmedStateAuthority>(snapshot.state);
+  QC_CHECK_EQ(state.source, EvidenceSource::HeartbeatQueryConsensus);
+  QC_CHECK_EQ(state.observed_ms, 600000U);
+  const auto timer = std::get<LocallyAnchoredTimerAuthority>(snapshot.timer);
+  QC_CHECK_EQ(timer.anchor_ms, 400U);
+  QC_CHECK_EQ(timer.expiry_ms, 3600400U);
+  QC_CHECK_EQ(authority.timer_deadline().value(), 3600400U);
+}
+
+QC_TEST("authority", "matching heartbeat at or past the deadline keeps it due") {
+  for (const MonotonicMs at : {MonotonicMs{3600400}, MonotonicMs{3600401}}) {
+    AuthorityStore authority;
+    authority.promote(anchored_low_1h(), 1200);
+    // A heartbeat consensus completing before poll() has processed the
+    // deadline must not replace it with a fresh full-duration bound
+    // (at + 1h); the original deadline stays due (PR #52 review).
+    authority.promote(accepted(FanState::observed(0xD1).value(),
+                               EvidenceSource::HeartbeatQueryConsensus, at),
+                      at);
+    QC_CHECK_EQ(authority.timer_deadline().value(), 3600400U);
+    const auto due = authority.timer_estimate_expired(at);
+    QC_CHECK_EQ(due.status, TimerExpiryStatus::Due);
+    const auto snapshot = authority.snapshot(at);
+    QC_CHECK_EQ(std::get<UnknownStateAuthority>(snapshot.state).reason,
+                AuthorityLossReason::EstimatedTimerDeadline);
+  }
+}
+
+QC_TEST("authority", "only a heartbeat source keeps the local anchor") {
+  for (const auto source : {EvidenceSource::RecoveryQueryConsensus,
+                            EvidenceSource::ManualQueryConsensus,
+                            EvidenceSource::BootQueryConsensus,
+                            EvidenceSource::TimerExpiryRecoveryConsensus,
+                            EvidenceSource::PassiveObservationConsensus}) {
+    AuthorityStore authority;
+    authority.promote(anchored_low_1h(), 1200);
+    authority.promote(accepted(FanState::observed(0xD1).value(), source, 600000),
+                      600000);
+    QC_CHECK(std::holds_alternative<ProgrammedDurationAuthority>(
+        authority.snapshot(600000).timer));
+  }
+}
+
+QC_TEST("authority", "heartbeat after invalidation or revalidation never revives an anchor") {
+  AuthorityStore invalidated;
+  invalidated.promote(anchored_low_1h(), 1200);
+  invalidated.invalidate(AuthorityLossReason::ExactOemQuery, 5000);
+  invalidated.promote(accepted(FanState::observed(0xD1).value(),
+                               EvidenceSource::HeartbeatQueryConsensus, 600000),
+                      600000);
+  QC_CHECK(std::holds_alternative<ProgrammedDurationAuthority>(
+      invalidated.snapshot(600000).timer));
+
+  AuthorityStore revalidating;
+  revalidating.promote(anchored_low_1h(), 1200);
+  revalidating.begin_manual_revalidation(5000);
+  revalidating.promote(accepted(FanState::observed(0xD1).value(),
+                                EvidenceSource::HeartbeatQueryConsensus, 600000),
+                       600000);
+  QC_CHECK(std::holds_alternative<ProgrammedDurationAuthority>(
+      revalidating.snapshot(600000).timer));
+}
+
+QC_TEST("authority", "heartbeat with a different program drops the anchor") {
+  for (const std::uint8_t reply : {0xD2, 0xE1, 0xDF, 0xD0}) {
+    AuthorityStore authority;
+    authority.promote(anchored_low_1h(), 1200);
+    authority.promote(accepted(FanState::observed(reply).value(),
+                               EvidenceSource::HeartbeatQueryConsensus, 600000),
+                      600000);
+    QC_CHECK(!std::holds_alternative<LocallyAnchoredTimerAuthority>(
+        authority.snapshot(600000).timer));
+  }
+}
+
 QC_TEST("authority", "a programmed duration carries its upper-bound deadline") {
   // Issue #35: the display half of the programmed-duration gap. The start
   // time is unknown, but a Hours1 program observed at t=100 cannot still be
