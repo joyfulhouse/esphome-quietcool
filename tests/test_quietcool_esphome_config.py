@@ -3893,5 +3893,50 @@ class SourceTreeCopyTest(unittest.TestCase):
                 )
 
 
+class BuilderAssetsTest(unittest.TestCase):
+    """Builder installs get display assets via one `assets_root` URL (#44).
+
+    A github:// source doesn't install assets beside the YAML, so users point
+    `assets_root` at the release's raw-GitHub URL (INSTALL.md §1). That only
+    works if EVERY local asset goes through `${assets_root}`: a bare
+    `fonts/…` or `images/…` path would still look in the Builder's config
+    directory and fail with "Could not find file".
+    """
+
+    def test_every_local_display_asset_goes_through_assets_root(self) -> None:
+        refs = [
+            ref
+            for ref in _FILE_REF.findall(_strip_comments(CPP_CONFIG.read_text()))
+            if "://" not in ref
+        ]
+        self.assertGreaterEqual(len(refs), 14, "asset enumeration rotted")
+        for ref in refs:
+            with self.subTest(file=ref):
+                self.assertTrue(
+                    ref.startswith("${assets_root}/"),
+                    f"{ref} bypasses ${{assets_root}}, so a Builder install "
+                    "cannot redirect it to the release URL",
+                )
+
+    def test_builder_examples_pin_assets_and_component_to_one_tag(self) -> None:
+        asset_pattern = re.compile(
+            r'assets_root: "https://raw\.githubusercontent\.com/'
+            r'joyfulhouse/esphome-quietcool/([^"/]+)"'
+        )
+        source_pattern = re.compile(
+            r"github://joyfulhouse/esphome-quietcool@([^`\s]+)"
+        )
+        guide = (ROOT / "INSTALL.md").read_text()
+        sources = source_pattern.findall(guide)
+        self.assertGreaterEqual(len(sources), 2, "expected both Builder recipes")
+        tag = sources[0]
+        self.assertRegex(tag, r"^v\d+\.\d+\.\d+$")
+        self.assertEqual(set(sources), {tag})
+        self.assertEqual(asset_pattern.findall(guide), [tag])
+        header = CPP_CONFIG.read_text()
+        self.assertEqual(source_pattern.findall(header), [tag])
+        self.assertEqual(asset_pattern.findall(header), [tag])
+
+
 if __name__ == "__main__":
     unittest.main()
