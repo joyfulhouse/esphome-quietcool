@@ -82,10 +82,10 @@ substitutions:
   # directory. Point assets_root at the SAME release tag's raw files instead;
   # `font` and `image` both download https:// paths at build time:
   #
-  #   assets_root: "https://raw.githubusercontent.com/joyfulhouse/esphome-quietcool/v0.3.1"
+  #   assets_root: "https://raw.githubusercontent.com/joyfulhouse/esphome-quietcool/v0.3.2"
   #
   # (and replace the local external_components source with
-  # `github://joyfulhouse/esphome-quietcool@v0.3.1`; see INSTALL.md §1).
+  # `github://joyfulhouse/esphome-quietcool@v0.3.2`; see INSTALL.md §1).
   cpp_components_root: "components"
   assets_root: "."
 

@@ -3918,23 +3918,24 @@ class BuilderAssetsTest(unittest.TestCase):
                     "cannot redirect it to the release URL",
                 )
 
-    def test_install_guide_pins_assets_and_component_to_one_tag(self) -> None:
-        text = (ROOT / "INSTALL.md").read_text()
-        assets = re.findall(
+    def test_builder_examples_pin_assets_and_component_to_one_tag(self) -> None:
+        asset_pattern = re.compile(
             r'assets_root: "https://raw\.githubusercontent\.com/'
-            r'joyfulhouse/esphome-quietcool/([^"/]+)"',
-            text,
+            r'joyfulhouse/esphome-quietcool/([^"/]+)"'
         )
-        sources = re.findall(
-            r"github://joyfulhouse/esphome-quietcool@(\S+)", text
+        source_pattern = re.compile(
+            r"github://joyfulhouse/esphome-quietcool@([^`\s]+)"
         )
-        self.assertTrue(assets, "INSTALL.md lacks the Builder assets_root recipe")
-        self.assertEqual(
-            set(assets) | set(sources),
-            set(sources),
-            "INSTALL.md pins the assets to a different tag than the component",
-        )
-        self.assertEqual(len(set(sources)), 1, "INSTALL.md mixes release tags")
+        guide = (ROOT / "INSTALL.md").read_text()
+        sources = source_pattern.findall(guide)
+        self.assertGreaterEqual(len(sources), 2, "expected both Builder recipes")
+        tag = sources[0]
+        self.assertRegex(tag, r"^v\d+\.\d+\.\d+$")
+        self.assertEqual(set(sources), {tag})
+        self.assertEqual(asset_pattern.findall(guide), [tag])
+        header = CPP_CONFIG.read_text()
+        self.assertEqual(source_pattern.findall(header), [tag])
+        self.assertEqual(asset_pattern.findall(header), [tag])
 
 
 if __name__ == "__main__":
