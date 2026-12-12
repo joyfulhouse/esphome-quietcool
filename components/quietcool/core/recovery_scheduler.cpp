@@ -3,6 +3,7 @@
 namespace quietcool {
 
 void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms) {
+  initial_report_.reset();
   const bool same_cycle =
       cause_ && *cause_ == RecoveryCause::OemActivity &&
       phase_ != RecoveryPhase::Complete && phase_ != RecoveryPhase::Expired &&
@@ -17,6 +18,7 @@ void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms) {
 }
 
 void RecoveryScheduler::arm_from_timer_expiry(MonotonicMs timer_deadline_ms) {
+  initial_report_.reset();
   cause_ = RecoveryCause::EstimatedTimerExpiry;
   anchor_ms_ = timer_deadline_ms;
   due_ms_ = saturating_add(timer_deadline_ms, jitter(0x54494D45U));
@@ -27,6 +29,7 @@ void RecoveryScheduler::arm_from_timer_expiry(MonotonicMs timer_deadline_ms) {
 }
 
 void RecoveryScheduler::cancel() {
+  initial_report_.reset();
   cause_.reset();
   phase_ = RecoveryPhase::Inactive;
   queries_started_ = 0;
@@ -61,6 +64,17 @@ void RecoveryScheduler::note_query_started(MonotonicMs) {
 
 void RecoveryScheduler::note_consensus() {
   if (cause_) phase_ = RecoveryPhase::Complete;
+}
+
+bool RecoveryScheduler::corroborate_report(FanState state, MonotonicMs now_ms) {
+  if (phase_ == RecoveryPhase::RetryResponse)
+    return initial_report_ && initial_report_->semantically_equals(state);
+  if (phase_ == RecoveryPhase::InitialResponse) {
+    initial_report_ = state;
+    due_ms_ = saturating_add(now_ms, kOemRecoveryQuietMs);
+    phase_ = RecoveryPhase::RetryWait;
+  }
+  return false;
 }
 
 void RecoveryScheduler::note_empty_window(MonotonicMs epoch_anchor_ms) {

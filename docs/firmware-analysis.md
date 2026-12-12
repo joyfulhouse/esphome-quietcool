@@ -78,9 +78,9 @@ both `80` and `90` are valid Off commands: their duration nibble is zero, while
 their remembered speed differs.
 
 This does **not** make bit 7 a direction marker. The fan has returned valid
-state reports with bit 7 both clear (`1F`) and set (`90`, `B0`). Direction is
-known from a response's exact structure and its position inside the bounded
-listen epoch after a local query.
+state reports with bit 7 both clear (`1F`) and set (`90`, `B0`). The
+IT-RFSWITCH-01 also sends both forms (#49, #50). Even a structurally valid
+reply inside a local listen epoch cannot prove which device sent it.
 
 ## OEM per-press query path
 
@@ -183,7 +183,9 @@ Fresh, raw query captures from one labeled test installation (sender ID
 The `1F 1F` reports were genuine frames that the former `9x/Ax/Bx` whitelist
 incorrectly rejected. The exact length, sender suffix, and duplicate match the
 OEM rules. The `90 90` and `B0 B0` reports establish that set bit 7 is also
-valid in fan responses.
+valid in fan responses. The [C++ evidence policy](protocol.md#passive-synchronization-and-heartbeat)
+therefore distinguishes local running replies from idle switch retries and
+requires corroboration for ambiguous OEM recovery.
 
 ### Off-variant evidence boundary
 

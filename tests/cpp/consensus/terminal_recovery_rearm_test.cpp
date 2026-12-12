@@ -25,7 +25,7 @@ FrameBytes terminal_frame(std::uint8_t value) {
 }
 
 void seed_confirmed_authority(ConfirmationCore& core) {
-  const auto response = terminal_frame(0x1F);
+  const auto response = terminal_frame(0x5F);
   core.on_frame(ByteView(response.bytes), 100);
   core.on_frame(ByteView(response.bytes),
                 100 + kMinIndependentCandidateGapMs);

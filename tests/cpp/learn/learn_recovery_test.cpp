@@ -122,12 +122,12 @@ QC_TEST("learn", "hard deadlines expire and learning is receive-only") {
 QC_TEST("recovery_scheduler", "OEM recovery has one initial and one retry") {
   RecoveryScheduler recovery(17);
   recovery.arm_from_oem_activity(0);
-  QC_CHECK_EQ(recovery.poll(2999).status, RecoveryDueStatus::NotDue);
-  QC_CHECK_EQ(recovery.poll(3000).status, RecoveryDueStatus::QueryDue);
-  recovery.note_query_started(3000);
-  recovery.note_empty_window(3000);
+  QC_CHECK_EQ(recovery.poll(10999).status, RecoveryDueStatus::NotDue);
+  QC_CHECK_EQ(recovery.poll(11000).status, RecoveryDueStatus::QueryDue);
+  recovery.note_query_started(11000);
+  recovery.note_empty_window(11000);
   const auto snapshot = recovery.snapshot();
-  QC_CHECK(snapshot.due_ms >= 6000 && snapshot.due_ms <= 6500);
+  QC_CHECK(snapshot.due_ms >= 14000 && snapshot.due_ms <= 14500);
   QC_CHECK_EQ(recovery.poll(snapshot.due_ms).status, RecoveryDueStatus::QueryDue);
   recovery.note_query_started(snapshot.due_ms);
   recovery.note_empty_window(snapshot.due_ms);
@@ -141,8 +141,8 @@ QC_TEST("recovery_scheduler", "repeated OEM evidence restarts quiet without budg
     recovery.arm_from_oem_activity(now);
     QC_CHECK_EQ(recovery.poll(now).status, RecoveryDueStatus::NotDue);
   }
-  QC_CHECK_EQ(recovery.poll(13999).status, RecoveryDueStatus::NotDue);
-  QC_CHECK_EQ(recovery.poll(14000).status, RecoveryDueStatus::QueryDue);
+  QC_CHECK_EQ(recovery.poll(21999).status, RecoveryDueStatus::NotDue);
+  QC_CHECK_EQ(recovery.poll(22000).status, RecoveryDueStatus::QueryDue);
 }
 
 QC_TEST("recovery_scheduler", "timer expiry is one shot and expires after 5000 ms") {

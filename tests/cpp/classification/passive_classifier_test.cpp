@@ -21,10 +21,8 @@ ClassifiedFrame classify_idle_value() {
 }
 
 QC_TEST("passive_classifier",
-        "captured response-only encoding is typed as decisive") {
-  // Preserved capture/prose evidence: 1F 1F is fan-attributed and bit 7 clear,
-  // so it cannot be emitted by the documented ordinary remote constructor.
-  QC_CHECK(std::holds_alternative<PassiveResponseOnlyCandidate>(
+        "bit-seven-clear switch encoding asserts priority") {
+  QC_CHECK(std::holds_alternative<ExternalPriorityState>(
       classify_idle_value<0x1F>()));
 
   // Synthetic protocol-model boundary vectors, not claimed captures.
@@ -51,10 +49,7 @@ QC_TEST("passive_classifier",
 
 QC_TEST("passive_classifier",
         "all marker classes retain the conservative evidence boundary") {
-  // Synthetic marker-class boundaries, not claimed captures. The settled
-  // evidence contract makes bit 7 clear decisive and keeps every bit-7-set
-  // value ambiguous, including capability marker class 11.
-  QC_CHECK(std::holds_alternative<PassiveResponseOnlyCandidate>(
+  QC_CHECK(std::holds_alternative<ExternalPriorityState>(
       classify_idle_value<0x1F>()));  // 00
   QC_CHECK(std::holds_alternative<PassiveResponseOnlyCandidate>(
       classify_idle_value<0x5F>()));  // 01

@@ -130,9 +130,9 @@ Three things are worth spelling out, and the table claims nothing beyond them:
   the atomic `Fan Confirmed Off` diagnostic is the recommended HA interlock
   input. Every equivalent request joins its active transaction without
   transmitting again or resetting its fixed, spaced attempt budget. After a
-  physical OEM remote is used, the controller waits 3 s for the exchange to
-  finish and then sends one automatic status query, so HA authority recovers
-  in seconds instead of waiting for a manual Refresh; while authority is lost
+  physical OEM remote wakes, automatic recovery waits 11 s for quiet before
+  querying (at most two queries). Ambiguous reports need agreement across
+  both queries and a clean tail; while authority is lost
   the OLED suffixes the state word with `?`.
 - **Direct RF fan control** — Off / Low / Medium / High on the fan entity,
   transmitted as the exact OEM frames. On the C++ build the entity's speed band

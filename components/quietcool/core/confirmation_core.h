@@ -192,9 +192,10 @@ struct BeginRetryForTransaction final { TransactionId transaction; };
 struct BeginDeferredCommand final {};
 struct BeginRecoveryQuietWait final {};
 struct BeginRecoveryRetryWait final {};
+struct ConfirmRecoveryReport final { AcceptedObservation observation; };
 using TailExit = std::variant<ReturnIdle, BeginRetryForTransaction,
                               BeginDeferredCommand, BeginRecoveryQuietWait,
-                              BeginRecoveryRetryWait>;
+                              BeginRecoveryRetryWait, ConfirmRecoveryReport>;
 struct TailQuarantineContext final {
   TailExit exit; std::uint32_t epoch_identity; FanState expected_state;
 };
