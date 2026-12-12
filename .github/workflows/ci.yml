@@ -41,6 +41,8 @@ jobs:
         run: esphome config quietcool-cpp-example.yaml
       - name: esphome config (C++ / SX126x)
         run: esphome config quietcool-cpp-example-sx126x.yaml
+      - name: esphome config (C++ / V3 bring-up)
+        run: esphome config quietcool-cpp-lora-v3-bringup.yaml
       # The primary deployable config and the diagnostic harness that packages
       # it used to be absent from this workflow entirely, while the README
       # claimed CI covered every checked-in target. They are validated here;

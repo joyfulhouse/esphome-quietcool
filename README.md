@@ -31,7 +31,7 @@ complete kit: ESP32 + 433 MHz radio + OLED + antenna):
 | [LilyGO TTGO LoRa32 V2.1 (433 MHz)](https://amzn.to/4vBvqOU) | [HiLetgo ESP32 LoRa V3 (SX1262)](https://amzn.to/4wagWqi) |
 | :---: | :---: |
 | [![LilyGO TTGO LoRa32 V2.1 433 MHz board](docs/images/lilygo-ttgo-lora32-v21.jpg)](https://amzn.to/4vBvqOU) | [![HiLetgo ESP32 LoRa V3 SX1262 board with OLED and 433–510 MHz antenna](docs/images/hiletgo-esp32-lora-v3.jpg)](https://amzn.to/4wagWqi) |
-| **[Buy on Amazon](https://amzn.to/4vBvqOU)** — the reference board this project was built and **verified working on real fans** (SX1278, `quietcool-cpp-lora32.yaml`) | **[Buy on Amazon](https://amzn.to/4wagWqi)** — ⚠️ **not yet confirmed working**: the SX1262/ESP32-S3 port (`legacy/quietcool-lora-v3.yaml`) compiles but hasn't been tested on real hardware. Choose the LilyGO unless you want to help with bring-up |
+| **[Buy on Amazon](https://amzn.to/4vBvqOU)** — the reference board this project was built and **verified working on real fans** (SX1278, `quietcool-cpp-lora32.yaml`) | **[Buy on Amazon](https://amzn.to/4wagWqi)** — ⚠️ **experimental**: one V3.2 field report. Choose the LilyGO unless you want to help with [bring-up](docs/v3-bringup.md) |
 
 <sub>Disclosure: as an Amazon Associate (store `joyfulhousegi-20`) the maintainers
 may earn from qualifying purchases through the links above. They cost you nothing
@@ -42,22 +42,17 @@ extra.</sub>
 | Board | Radio | MCU | Config | Status |
 | --- | --- | --- | --- | --- |
 | LilyGO TTGO LoRa32 **V2.1** (433 MHz) | SX1278 (SX127x) | ESP32 | `quietcool-cpp-lora32.yaml` (C++, **primary**) | Running on real fans |
-| Heltec / HiLetgo ESP32 LoRa **V3** (433–510 MHz) | SX1262 (SX126x) | ESP32-S3 | `legacy/quietcool-lora-v3.yaml` (legacy YAML) | Builds; awaiting hardware bring-up |
+| Heltec / HiLetgo ESP32 LoRa **V3** (433–510 MHz) | SX1262 (SX126x) | ESP32-S3 | `legacy/quietcool-lora-v3.yaml` (legacy YAML) | Builds; separate C++ bring-up harness below |
 
 The maintained build is the **C++ core** (`quietcool-cpp-lora32.yaml`), which
 keeps the RF confirmation state machine in the tested C++ component under
-`components/quietcool/`. The V3/SX1262 board has no deployable C++ config yet
-(`quietcool-cpp-example-sx126x.yaml` is a compile-only reference), so V3 stays
-on the [legacy YAML track](#legacy-yaml-track-frozen) for now.
-
-The V3 port reproduces the identical 2-FSK profile on the SX1262 (ESPHome's
-`sx126x` component exposes the same bitrate/deviation/sync/preamble/variable-length
-knobs). The CI workflow runs `esphome config` and `esphome compile` on the V3
-config (see [below](#what-githubworkflowsciyml-runs)). That says the config
-builds, not that the radio behaves: the V3 has not been run on real
-hardware yet — a few pins (status-LED polarity, the VBAT ADC divider, and the
-RX filter bandwidth) are noted inline as `PIN CONFIDENCE` items to confirm on
-first bring-up. See [docs/hardware.md](docs/hardware.md).
+`components/quietcool/`. The V3 C++ [bring-up guide](docs/v3-bringup.md) is
+for hardware testing, not a replacement for the [legacy YAML track](#legacy-yaml-track-frozen).
+[Report #49](https://github.com/joyfulhouse/esphome-quietcool/issues/49)
+covers one V3.2 with a two-speed fan, not every revision or the legacy build.
+It also reports wall-switch interference and false Off indications
+([#50](https://github.com/joyfulhouse/esphome-quietcool/issues/50)).
+See [hardware notes](docs/hardware.md) for the remaining checks.
 
 Both need a **433 MHz antenna** connected before transmitting.
 
@@ -70,6 +65,7 @@ Four `quietcool-cpp-*.yaml` configs live at the repository root:
 | `quietcool-cpp-example.yaml` | **Canonical starting point** — the minimal config-and-wiring-only shape of the C++ build (compile-only: no network/secrets) |
 | `quietcool-cpp-lora32.yaml` | **Full-featured deployable reference** for the TTGO LoRa32 V2.1 — network, OLED, HA entities. Flash this |
 | `quietcool-cpp-example-sx126x.yaml` | Minimal compile-only reference for SX126x boards (Heltec V3) |
+| `quietcool-cpp-lora-v3-bringup.yaml` | Experimental [V3 hardware test harness](docs/v3-bringup.md), not a production deployment |
 | `quietcool-cpp-diag.yaml` | Loop-stack diagnostic harness (packages the primary config) |
 
 ```bash
@@ -97,7 +93,7 @@ The workflow declares three jobs. Below is every command they run; setup steps
 | Job | Commands it runs |
 | --- | --- |
 | `core` | `make -C tests/cpp test`, `make -C tests/cpp test-adapter`, `make -C tests/cpp test-sanitized` |
-| `component` | `esphome config` on `quietcool-cpp-example.yaml`, `quietcool-cpp-example-sx126x.yaml`, `quietcool-cpp-lora32.yaml`, `quietcool-cpp-diag.yaml`; then `esphome compile` on `quietcool-cpp-example.yaml` and `quietcool-cpp-example-sx126x.yaml` |
+| `component` | `esphome config` on `quietcool-cpp-example.yaml`, `quietcool-cpp-example-sx126x.yaml`, `quietcool-cpp-lora-v3-bringup.yaml`, `quietcool-cpp-lora32.yaml`, `quietcool-cpp-diag.yaml`; then `esphome compile` on `quietcool-cpp-example.yaml` and `quietcool-cpp-example-sx126x.yaml` |
 | `legacy-yaml` | `python -m unittest tests.test_quietcool_esphome_config`; then `esphome config` **and** `esphome compile` on `legacy/quietcool-lora32.yaml` and `legacy/quietcool-lora-v3.yaml` |
 
 Three things are worth spelling out, and the table claims nothing beyond them:
@@ -109,7 +105,8 @@ Three things are worth spelling out, and the table claims nothing beyond them:
   sources against stubs. `test-sanitized` rebuilds **only the platform-free
   suite** under ASan/UBSan — the adapter suite is not sanitized.
 - The workflow never runs `esphome compile` on `quietcool-cpp-lora32.yaml` —
-  the config you actually flash — or on `quietcool-cpp-diag.yaml`. Their
+  the config you actually flash — or on `quietcool-cpp-diag.yaml` or
+  `quietcool-cpp-lora-v3-bringup.yaml`. Their
   display and entity lambdas are compiled only when someone runs the pre-PR
   checklist in [CONTRIBUTING.md](CONTRIBUTING.md) by hand. **Compile locally
   before you flash.**
@@ -261,6 +258,7 @@ INSTALL.md                        # step-by-step setup guide
 quietcool-cpp-lora32.yaml         # TTGO LoRa32 V2.1 / SX1278 — C++ build (PRIMARY, flash this)
 quietcool-cpp-example.yaml        # minimal C++ starting point (compile-only)
 quietcool-cpp-example-sx126x.yaml # minimal C++ reference for SX126x boards (compile-only)
+quietcool-cpp-lora-v3-bringup.yaml # experimental V3 hardware test harness
 quietcool-cpp-diag.yaml           # C++ loop-stack diagnostic harness
 components/quietcool/             # C++ confirmation core (the product)
 components/quietcool_legacy_yaml/ # fan-entity platform used by the legacy track

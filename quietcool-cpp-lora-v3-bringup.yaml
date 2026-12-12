@@ -30,7 +30,7 @@ substitutions:
   ota_password_secret: !secret quietcool_lora_v3_ota_password
   fallback_ap_password_secret: !secret quietcool_lora_v3_fallback_ap_password
 
-  # "0" = unprovisioned / learn mode. Leave it for bring-up; pairing is test 6.
+  # "0" = no compiled seed. Stored IDs survive reflashing; see steps 4 and 5.
   quietcool_sender_id: "0"
 
   # RX filter bandwidth under test. 58_6kHz is the checked-in value. If RX is

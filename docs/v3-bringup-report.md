@@ -1,7 +1,7 @@
 # V3 (SX1262) hardware bring-up report
 
 <!-- Fill in each field; use PASS / FAIL / N/A plus a note. Steps refer to
-docs/v3-bringup.md. Attach photos and bringup-logs/*.log to the issue. -->
+docs/v3-bringup.md. Share only reviewed, redacted photos and logs. -->
 
 ## Setup
 
@@ -77,8 +77,9 @@ Notes:
 
 ## 8. OEM remote coexistence — PASS / FAIL
 
-- Fan obeyed remote: ______  TX Count flat during presses: ______
-- HA entity followed / went Unknown then resolved: ______
+- Fan obeyed remote (note missed presses): ______
+- Last TX Command before / after: ______  TX Count change (queries included): ______
+- HA state vs. physical fan, false Confirmed Off or time unknown: ______
 
 ## 9. 24 h soak — PASS / FAIL
 

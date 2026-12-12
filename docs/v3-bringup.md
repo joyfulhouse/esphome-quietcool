@@ -14,6 +14,13 @@ is the C++ build with the same radio block as
 on, an RX log tap (bytes, RSSI, SNR), and one test entity for each
 uncertain pin. Test entities are named `Test: …`.
 
+**Experimental, not a safety interlock.** [Report #49](https://github.com/joyfulhouse/esphome-quietcool/issues/49)
+tested one V3.2 and a two-speed fan on `v0.3.1`, with a shorter check on
+`b0d3fc5`. It found missed wall-switch commands and a false `Fan Confirmed Off`
+([#50](https://github.com/joyfulhouse/esphome-quietcool/issues/50)). Check the
+physical fan, not just Home Assistant. Do not rely on the reported Off state
+to close windows or operate other equipment.
+
 ---
 
 ## 0. Before you start
@@ -29,7 +36,7 @@ You need:
   pull exhaust back down a flue.
 - Optional: a multimeter and a 1S LiPo with the board's JST connector, for the
   battery test.
-- A computer with Python 3.11+.
+- A computer with Python 3.13 (as used in CI).
 
 Set up the checkout once:
 
@@ -42,11 +49,11 @@ cd esphome-quietcool
 ```
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install esphome
+python3 -m venv .venv && .venv/bin/pip install 'esphome>=2026.7.0'
 ```
 
 ```bash
-cp secrets.yaml.example secrets.yaml
+cp -n secrets.yaml.example secrets.yaml
 ```
 
 Edit `secrets.yaml`: set `wifi_ssid` and `wifi_password`, then replace the
@@ -90,6 +97,10 @@ Record `.venv/bin/esphome version` in the report.
 
 Choose the USB serial port when asked. Leave it running for **about 60
 seconds** after boot so the full config dump is captured, then press Ctrl-C.
+If the USB flash succeeds but the log is blank, a CP210x bridge may be
+connected to UART0 while ESPHome logs to USB Serial/JTAG. Use the Wi-Fi
+logs command below after the device joins the network and save the output
+alongside the USB log.
 
 **Pass:**
 
@@ -115,7 +126,8 @@ Use the IP address instead if mDNS doesn't resolve.
 
 ## 3. Board peripherals (the PIN CONFIDENCE items)
 
-None of these tests transmit.
+These tests do not request fan commands. A previously paired board may
+still send status queries: a zero seed does not erase a saved remote ID.
 
 | # | Test | How | Expected |
 | --- | --- | --- | --- |
@@ -135,7 +147,10 @@ up (reset pin).
 
 ## 4. Passive receive (no transmit)
 
-This shows the SX1262 can hear the fan protocol. Start a log capture:
+Use an **unprovisioned** board for this step. Check that `Remote Sender ID`
+is unset and `TX Count` is zero after boot. If already paired, skip this
+step or use a fresh test board rather than erasing a working pairing.
+Start a log capture:
 
 ```bash
 .venv/bin/esphome logs quietcool-cpp-lora-v3-bringup.yaml --device quietcool-lora-v3.local 2>&1 | tee bringup-logs/04-passive-rx.log
@@ -184,16 +199,16 @@ the log as `05-learn.log`.
 2. Straight away, press a real speed button on the OEM remote about
    **three times, ~1 s apart**, within 60 s, while the fan is running.
 
-**Pass:** `Remote Sender ID` shows `0xCB……`. The device log
-shows the learn states (`learning_first`, `learning_second`) and then the bind. Reboot with the `Restart` button:
-the ID must survive the reboot.
+**Pass:** `Remote Sender ID` shows `0xCB……` and survives a reboot with the
+`Restart` button. DEBUG logs may show only `Learn window opening` (#49);
+do not require intermediate learn-state log lines.
 
 From here on the unit is **provisioned**. Shortly after every boot it sends one
-non-energizing `66 66` status query, then one every 5 minutes.
+non-energizing `66 66` status query, then heartbeats roughly every 5 minutes.
 
 ---
 
-## 6. Status query (first transmit, non-energizing)
+## 6. Manual status query (non-energizing)
 
 Capture as `06-refresh.log`. Press **Refresh Fan State**.
 
@@ -224,7 +239,7 @@ did, `Command Confirmation Status`, `Last TX Command`, and `TX Count`.
 | 7d | Fan → Off | Stops | `confirmed`, `Fan Confirmed Off` On |
 | 7e | `Fan Timer` → 1 hour | Starts at Low | `confirmed`, `Timer Remaining` ≈ 60 |
 | 7f | Fan → Off | Stops | `confirmed` |
-| 7g | Press Off three times quickly | Stays off | **One** transaction: `TX Count` rises by about one burst plus a query, not three |
+| 7g | Press Off three times quickly | Stays off | Record timing and TX count; equivalent requests join an active transaction, but a later press can start another (#49) |
 
 Also record the value of `Fan Speed Capability` (2 or 3) and whether the
 listed speeds in HA changed to match.
@@ -236,9 +251,11 @@ listed speeds in HA changed to match.
 Capture as `08-oem.log`. With the fan off, press **Low** on the OEM remote, then **Off**. On a two-button wall switch (e.g. IT-RFSWITCH-01: TIME cycles 1–12 h → On → Off, SPEED toggles H/L),
 press TIME once to start the fan, SPEED once, then TIME until it reaches Off. These switches wake on the first press, so allow a few seconds per step.
 
-**Pass:** the fan obeys every remote press. `Last TX Command` does not change
-(the controller never sends a fan command of its own); `TX Count` rises only by its bounded, non-energizing `66 66` recovery queries. The HA fan entity follows,
-or goes Unknown and resolves after its bounded recovery query.
+**Pass:** the fan obeys every remote press. `Last TX Command` does not change;
+`TX Count` may rise for non-energizing recovery or heartbeat queries. Compare
+the physical fan with `Fan State Known` and `Fan Confirmed Off`. Record missed
+presses, any disagreement and how long unknown state lasts. Do not assume a
+recovery query always succeeds.
 
 ---
 
@@ -264,9 +281,8 @@ Export the HA history graphs for those entities as screenshots if you can.
 2. Open an issue at
    <https://github.com/joyfulhouse/esphome-quietcool/issues> titled
    `V3 (SX1262) hardware bring-up report`.
-3. Paste the filled-in report as the issue body. Attach the board photos, the
-   OLED photo and the `bringup-logs/*.log` files.
-4. **Before attaching logs, check them for anything private.** ESPHome logs
-   show your Wi-Fi SSID and IP address. They never show the Wi-Fi password or
-   API key, but scan them anyway. The fan's sender ID is a low-risk identifier;
-   redact it if you prefer.
+3. **Review and redact before sharing.** Check logs, screenshots, photos and
+   the report for credentials, SSIDs, IP and MAC addresses, device IDs and
+   any other private information. Keep the original logs local.
+4. Paste the redacted report as the issue body. Attach only reviewed copies
+   of the board and OLED photos and the relevant logs.

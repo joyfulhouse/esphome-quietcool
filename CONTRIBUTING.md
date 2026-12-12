@@ -13,22 +13,24 @@
   .venv/bin/esphome compile quietcool-cpp-lora32.yaml
   .venv/bin/esphome config quietcool-cpp-diag.yaml
   .venv/bin/esphome compile quietcool-cpp-diag.yaml
+  .venv/bin/esphome config quietcool-cpp-lora-v3-bringup.yaml
+  .venv/bin/esphome compile quietcool-cpp-lora-v3-bringup.yaml
   .venv/bin/esphome config legacy/quietcool-lora32.yaml
   .venv/bin/esphome compile legacy/quietcool-lora32.yaml
   .venv/bin/esphome config legacy/quietcool-lora-v3.yaml
   .venv/bin/esphome compile legacy/quietcool-lora-v3.yaml
   ```
 - `.github/workflows/ci.yml` runs `esphome config` on
-  `quietcool-cpp-lora32.yaml` (the config people actually flash) and
-  `quietcool-cpp-diag.yaml`, but never `esphome compile` on either — so the
-  two `compile` lines above are the only thing that ever builds their display
+  `quietcool-cpp-lora32.yaml` (the config people actually flash),
+  `quietcool-cpp-diag.yaml` and `quietcool-cpp-lora-v3-bringup.yaml`, but never
+  `esphome compile` on those three — only the local builds check their display
   and entity lambdas. Run them. If you change the workflow, update the
   "What `.github/workflows/ci.yml` runs" table in the README to match; it is
   maintained by hand, because what the workflow file lists and what GitHub
   requires before a merge are different things and only the first is in this
   repository.
-- The V3 remains an unverified hardware port, so successful config validation
-  and compilation are not evidence of on-air RF parity.
+- The V3 remains experimental. Follow the [bring-up guide](docs/v3-bringup.md);
+  successful config validation and compilation are not evidence of RF parity.
 - The on-air state commands (Off `90/A0/B0`, plus `9F/AF/BF`), the 3×/45 ms
   burst timing, and the "never transmit at boot/restore/from RX/from
   temperatures" invariants are covered by tests and must not regress.
@@ -74,11 +76,11 @@
   feature as shipped. The 2026-07-19 correction passes tests and config/compile
   validation for both public targets and was live-validated through a downstream
   SX1278 build, including three equivalent Off requests joining one bounded
-  transaction. Do not generalize that result to SX1262 hardware: the V3 target
-  compiles but has not been physically tested.
+  transaction. Do not generalize that result to SX1262 hardware: the V3.2
+  field report (#49) covers only one board and fan combination.
 - The live and public SX1278 configurations use an explicit 50 kHz RX
   bandwidth. The SX1262 template uses 58.6 kHz, the nearest supported FSK
-  bandwidth, but that radio target still awaits physical verification.
+  bandwidth. Report the board revision and bandwidth for any hardware tests.
 - If you change the OLED, keep `tools/render_display.py` in sync (the
   `KEEP IN SYNC` tags) and regenerate `docs/display-previews/`.
 - Do **not** commit `secrets.yaml` or any raw OEM firmware dump (`*.bin`).
