@@ -141,6 +141,7 @@ bool EspHomePreferencesAdapter::apply(
       // re-persisted the OLD fan's capability under the NEW sender, which
       // then survived reboots and mis-aimed commands (issue #31).
       restored_.speed_capability = request.speed_capability;
+      restored_.remembered_speed = request.remembered_speed;
       durable = true;
       break;
     case ::quietcool::PersistenceKind::EraseProvisioning:

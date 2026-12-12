@@ -319,7 +319,7 @@ CoreEffects ConfirmationCore::handle_forget(MonotonicMs now_ms) {
   // Learn on a bound unit, Forget is the ONLY route to another fan, which
   // makes this the clear that matters in production: every fan that Learn
   // subsequently binds starts from an empty band and re-proves it.
-  authority_.clear_confirmed_capability();
+  authority_.clear_binding_speeds();
   authority_.invalidate(AuthorityLossReason::Unprovisioned, now_ms);
   state_ = CoordinatorState::Unprovisioned;
   context_ = UnprovisionedContext{};
@@ -357,22 +357,23 @@ CoreEffects ConfirmationCore::handle_learning_frame(ByteView input,
     // arms are kept (and covered from a force-built provisioned learn window)
     // so that the rule stays correct on its own terms: it is the change of
     // BINDING, not the pressing of Learn, that invalidates a fan's band.
-    if (!(sender_ == event.sender)) authority_.clear_confirmed_capability();
+    if (!(sender_ == event.sender)) authority_.clear_binding_speeds();
     sender_ = event.sender;
     recovery_.cancel();
     authority_.invalidate(AuthorityLossReason::SenderChanged, now_ms);
     state_ = CoordinatorState::Idle;
     context_ = IdleContext{};
+    const auto bound = authority_.snapshot(now_ms);
     effects.add(RequestPersistenceEffect{
-        {PersistenceKind::SaveProvisioning, sender_, std::nullopt,
-         authority_.snapshot(now_ms).speed_capability}});
+        {PersistenceKind::SaveProvisioning, sender_, bound.remembered_speed,
+         bound.speed_capability}});
     // Publish so the fan ENTITY hears the (possibly cleared) capability too:
     // its cached speed count is seeded from published snapshots only, and
     // without this the previous fan's band would keep mapping level presses —
     // and get_traits() — until the new fan's first confirmed report (issue
     // #31 review). The gate swallows this for state purposes (authority is
     // invalidated above), exactly like the restore-time publication.
-    effects.add(PublishAuthorityEffect{authority_.snapshot(now_ms)});
+    effects.add(PublishAuthorityEffect{bound});
   } else if (event.kind == LearnEventKind::AmbiguousRejected) {
     // Two distinct fans were heard in one window; refuse and keep whatever was
     // bound before. sender_ is left untouched, so no SaveProvisioning is

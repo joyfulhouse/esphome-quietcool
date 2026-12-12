@@ -267,7 +267,7 @@ QC_TEST("authority", "restore seeds the sticky capability") {
 
 // The ONLY sanctioned clear: the fan binding itself changed (Forget, or
 // learning a different fan). Freshness invalidations must never do this.
-QC_TEST("authority", "clear_confirmed_capability drops the sticky value") {
+QC_TEST("authority", "clear_binding_speeds drops the sticky value") {
   AuthorityStore authority;
   auto value = accepted(FanState::observed(0x9F).value(),
                         EvidenceSource::ManualQueryConsensus, 100);
@@ -275,7 +275,7 @@ QC_TEST("authority", "clear_confirmed_capability drops the sticky value") {
   authority.promote(value, 100);
   QC_CHECK_EQ(authority.snapshot(100).speed_capability.value(),
               SpeedCapability::Two);
-  authority.clear_confirmed_capability();
+  authority.clear_binding_speeds();
   QC_CHECK(!authority.snapshot(200).speed_capability.has_value());
   // And a later confirmed report re-establishes it from evidence, not memory.
   authority.promote(accepted(FanState::observed(0xDF).value(),

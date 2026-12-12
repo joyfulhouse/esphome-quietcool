@@ -67,11 +67,13 @@ class ConfirmationCoreTestBuilder final {
   // it (#31).
   static ConfirmationCore make_provisioned_learning(
       MonotonicMs now_ms,
-      std::optional<SpeedCapability> capability = std::nullopt) {
+      std::optional<SpeedCapability> capability = std::nullopt,
+      std::optional<Speed> remembered_speed = std::nullopt) {
     ConfirmationCore core(CoreConfig{0});
     RestorableState restored;
     restored.sender = provisioned_learning_sender();
     restored.speed_capability = capability;
+    restored.remembered_speed = remembered_speed;
     core.handle_restore(restored, 0);
     core.learn_.start(LearnMode::Manual, now_ms);
     core.state_ = CoordinatorState::LearningAwaitingFirst;
