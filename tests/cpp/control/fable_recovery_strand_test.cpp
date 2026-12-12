@@ -61,11 +61,22 @@ QC_TEST("fable_strand",
 
   core.on_frame(ByteView(oem.bytes), due + 200);    // fresh OEM -> OemHoldoff
   QC_CHECK_EQ(core.snapshot(due + 200).state, CoordinatorState::OemHoldoff);
-  const auto expires = core.snapshot(due + 200).recovery.expires_ms;
+  core.on_frame(ByteView(oem.bytes), due + 302);
+  core.on_frame(ByteView(oem.bytes), due + 404);
+  const auto spent = core.snapshot(due + 404).recovery;
+  QC_CHECK_EQ(spent.queries_started, 2U);
+  QC_CHECK_EQ(spent.phase, RecoveryPhase::Complete);
+  const auto expires = spent.expires_ms;
 
-  core.poll(due + 200 + kOemHoldoffMs);             // -> RecoveryQuietWait
-  QC_CHECK_EQ(core.snapshot(due + 200 + kOemHoldoffMs).state,
+  core.poll(due + 404 + kOemHoldoffMs);
+  QC_CHECK_EQ(core.snapshot(due + 404 + kOemHoldoffMs).state,
               CoordinatorState::RecoveryQuietWait);
+
+  auto later_wake = core;
+  later_wake.on_frame(ByteView(oem.bytes), due + 404 + kOemHoldoffMs);
+  const auto fresh = later_wake.snapshot(due + 404 + kOemHoldoffMs).recovery;
+  QC_CHECK_EQ(fresh.queries_started, 0U);
+  QC_CHECK_EQ(fresh.phase, RecoveryPhase::QuietWait);
 
   core.poll(expires + 1);                           // past 30s: must expire
   const auto snapshot = core.snapshot(expires + 1);

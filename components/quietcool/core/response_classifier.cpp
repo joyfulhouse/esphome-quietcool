@@ -77,6 +77,11 @@ ClassifiedFrame ResponseClassifier::classify(ByteView input, SenderId sender,
                : ClassifiedFrame(PassiveAmbiguousCandidate{*resolved.report});
   }
   if (const auto* tail = std::get_if<ClassificationTail>(&context)) {
+    // RX can precede the poll that would publish a deferred recovery report.
+    if (tail->pending_recovery && state &&
+        (tail->window.position_at(now_ms) == WindowPosition::Expired ||
+         (!state->is_on() && state->report_capability() == SpeedCapability::Unknown)))
+      return ExternalPriorityState{*state};
     if (!state || !tail->window.classifies_at(now_ms)) return InvalidOrIrrelevant{};
     if (state->semantically_equals(tail->expected_state))
       return LocalTailRepeat{*state, tail->epoch_identity};
@@ -84,6 +89,11 @@ ClassifiedFrame ResponseClassifier::classify(ByteView input, SenderId sender,
   }
   const auto& active = std::get<ActiveResponseWindow>(context);
   const auto position = active.window.position_at(now_ms);
+  // A new consensus group must not erase a contrary observation in this query.
+  if (active.oem_recovery && state &&
+      (position != WindowPosition::Accepting ||
+       (active.tracked_state && !state->semantically_equals(*active.tracked_state))))
+    return ExternalPriorityState{*state};
   if (position == WindowPosition::BeforeAcceptance && state) {
     if (active.window.is_post_command())
       return IgnoredPostCommandPreAcceptanceState{*state};

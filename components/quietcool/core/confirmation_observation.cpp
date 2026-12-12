@@ -441,6 +441,8 @@ CoreEffects ConfirmationCore::close_window_as_miss(MonotonicMs now_ms) {
   }
   if (state_ == CoordinatorState::RecoveryResponseListening) {
     recovery_.note_empty_window(window_->anchor_ms());
+    const auto partial = consensus_.snapshot();
+    if (partial.has_group) recovery_.defer_retry_after(partial.last_candidate_ms);
     if (recovery_.snapshot().phase == RecoveryPhase::RetryWait)
       enter_tail(BeginRecoveryRetryWait{}, expected);
     else
@@ -512,6 +514,8 @@ CoreEffects ConfirmationCore::handle_tail_frame(EventKind kind,
                                                 MonotonicMs now_ms) {
   if (kind == EventKind::TailExpired)
     return expire_tail(now_ms);
+  if (kind == EventKind::LocalTailRepeat)
+    recovery_.defer_retry_after(now_ms);
   if (kind == EventKind::LocalTailContradiction) {
     authority_.invalidate(AuthorityLossReason::ContradictoryTail, now_ms);
     if (auto* tail = std::get_if<TailQuarantineContext>(&context_)) {
@@ -564,8 +568,11 @@ ReceiveContext ConfirmationCore::receive_context() const {
     return NoLocalEpoch{};
   if (state_ == CoordinatorState::ResponseTailQuarantine) {
     const auto &tail = std::get<TailQuarantineContext>(context_);
+    const bool pending_recovery =
+        std::holds_alternative<BeginRecoveryRetryWait>(tail.exit) ||
+        std::holds_alternative<ConfirmRecoveryReport>(tail.exit);
     return ClassificationTail{*window_, tail.expected_state,
-                              tail.epoch_identity};
+                              tail.epoch_identity, pending_recovery};
   }
   if (state_ == CoordinatorState::PostCommandTailWait)
     return ClassificationTail{*window_, safe_tail_state(), epoch_identity_};
@@ -579,7 +586,9 @@ ReceiveContext ConfirmationCore::receive_context() const {
         *window_, epoch_identity_,
         snap.has_group ? std::optional<FanState>(
                              FanState::observed(snap.latest_raw_byte).value())
-                       : std::nullopt};
+                       : std::nullopt,
+        state_ == CoordinatorState::RecoveryResponseListening &&
+            recovery_.snapshot().cause == RecoveryCause::OemActivity};
   }
   return NoLocalEpoch{};
 }

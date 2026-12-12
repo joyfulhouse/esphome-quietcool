@@ -281,11 +281,17 @@ independent airflow/motor sensor.
 The IT-RFSWITCH-01 wakes with `66 66` and may send its command 4–7 s later
 (#40, #49, #50). The C++ controller waits 11 s after OEM activity before
 automatic recovery. Its two-query budget and 30 s expiry remain bounded.
+If a wake interrupts the last query, repeats within the two-second OEM
+holdoff extend the holdoff without starting another recovery cycle.
 A command-shaped report during OEM recovery could be a lost switch press, not
 a reply. Unless the consensus has corroborated fan-only capability bits,
 require matching state consensus in both query windows, separated by another
 quiet wait, and withhold publication through the second 2.5 s tail. A
-contradiction cancels that evidence. This is not a collision guarantee.
+contradiction cancels that evidence even before the first consensus forms
+or if the receive callback runs just before the poll that would publish it.
+A single valid state frame or a tail repeat also defers the retry until 11 s
+after that frame. Only an empty exchange gets the shorter jittered retry.
+This is not a collision guarantee.
 
 SPEED (`11`, `31`) and retries (`BC` followed by `3C`, for example) carry
 marker bits `00`. In idle listening these assert external priority and cannot

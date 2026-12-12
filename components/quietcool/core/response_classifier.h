@@ -11,11 +11,13 @@ struct ActiveResponseWindow final {
   ResponseWindow window;
   std::uint32_t epoch_identity;
   std::optional<FanState> tracked_state{};
+  bool oem_recovery{false};
 };
 struct ClassificationTail final {
   ResponseWindow window;
   FanState expected_state;
   std::uint32_t epoch_identity;
+  bool pending_recovery{false};
 };
 using ReceiveContext = std::variant<NoLocalEpoch, PassiveObservationContext,
                                     ActiveResponseWindow, ClassificationTail>;

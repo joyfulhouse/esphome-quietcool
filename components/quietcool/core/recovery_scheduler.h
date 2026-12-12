@@ -34,6 +34,7 @@ class RecoveryScheduler final {
   void note_query_started(MonotonicMs now_ms);
   void note_consensus();
   bool corroborate_report(FanState state, MonotonicMs now_ms);
+  void defer_retry_after(MonotonicMs last_activity_ms);
   void note_empty_window(MonotonicMs epoch_anchor_ms);
   RecoverySnapshot snapshot() const;
  private:

@@ -314,6 +314,99 @@ QC_TEST("wall_switch", "ambiguous recovery Off needs two clean query epochs") {
   }
 }
 
+QC_TEST("wall_switch", "repeated wake preempts boot and pending OEM recovery") {
+  auto core = provisioned();
+  core.on_radio_ready(0);
+  for (const MonotonicMs wake : {0U, 11725U}) {
+    for (const auto offset : {0U, 102U, 204U})
+      core.on_frame(ByteView(frame(0x66).bytes), wake + offset);
+    core.on_frame(ByteView(frame(0xE0).bytes), wake + 725);
+    core.on_radio_ready(wake + 1000);
+    core.poll(wake + 2725);
+    core.request_heartbeat(wake + 4000, 60000);
+    core.poll(wake + 11724);
+    QC_CHECK_EQ(core.snapshot(wake + 11724).state, CoordinatorState::RecoveryQuietWait);
+    core.poll(wake + 11725);
+    QC_CHECK_EQ(core.snapshot(wake + 11725).state, CoordinatorState::RecoveryQueryPending);
+  }
+  const auto query = lease_and_start(core, 23451, 23451);
+  QC_CHECK_EQ(query.reason, TxReason::RecoveryQueryInitial);
+  QC_CHECK_EQ(core.snapshot(23451).logical_query_bursts, 1U);
+}
+
+ConfirmationCore listening_for_oem_recovery() {
+  auto core = provisioned();
+  core.on_frame(ByteView(frame(0x66).bytes), 0);
+  core.poll(kOemHoldoffMs);
+  core.poll(kOemRecoveryQuietMs);
+  const auto query = lease_and_start(core, kOemRecoveryQuietMs, kOemRecoveryQuietMs);
+  core.on_tx_complete(query.token, kOemRecoveryQuietMs + 200);
+  return core;
+}
+
+QC_TEST("wall_switch", "partial and late reports restart quiet without renewing the budget") {
+  for (const unsigned last : {450U, 610U, 1800U}) {
+    auto core = listening_for_oem_recovery();
+    const auto start = kOemRecoveryQuietMs;
+    if (last == 450) core.on_frame(ByteView(frame(0xB0).bytes), start + last);
+    if (last == 610) {
+      consensus(core, 0xB0, start + 450);
+      core.on_frame(ByteView(frame(0xB0).bytes), start + last);
+    }
+    core.poll(start + 1101);
+    if (last == 1800) core.on_frame(ByteView(frame(0xB0).bytes), start + last);
+    core.poll(start + 2501);
+    const auto due = start + last + 11000;
+    core.poll(due - 1);
+    QC_CHECK_EQ(core.snapshot(due - 1).state, CoordinatorState::RecoveryRetryWait);
+    core.poll(due);
+    const auto query = lease_and_start(core, due, due);
+    QC_CHECK_EQ(query.reason, TxReason::RecoveryQueryRetry);
+    QC_CHECK_EQ(core.snapshot(due).recovery.queries_started, 2U);
+  }
+}
+
+QC_TEST("wall_switch", "a running frame before Off consensus cannot be voted away") {
+  for (const int attempt : {1, 2}) {
+    auto core = listening_for_oem_recovery();
+    const auto start = kOemRecoveryQuietMs;
+    if (attempt == 1) core.on_frame(ByteView(frame(0xBF).bytes), start + 350);
+    consensus(core, 0xB0, start + 450);
+    core.poll(start + 2511);
+    const auto retry = core.snapshot(start + 2511).recovery.due_ms;
+    core.poll(retry);
+    const auto query = lease_and_start(core, retry, retry);
+    core.on_tx_complete(query.token, retry + 200);
+    if (attempt == 2) core.on_frame(ByteView(frame(0xBF).bytes), retry + 350);
+    consensus(core, 0xB0, retry + 450);
+    core.poll(retry + 2501);
+    const auto snapshot = core.snapshot(retry + 2501);
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(snapshot.authority.state));
+    QC_CHECK(std::holds_alternative<UnknownTimerAuthority>(snapshot.authority.timer));
+    QC_CHECK(!snapshot.authority.remembered_speed);
+    QC_CHECK_EQ(snapshot.logical_query_bursts, 2U);
+    if (attempt == 2) QC_CHECK_EQ(snapshot.recovery.phase, RecoveryPhase::Complete);
+  }
+}
+
+QC_TEST("wall_switch", "RX before the expiry poll vetoes deferred Off") {
+  for (const auto offset : {850U, 2500U, 2501U}) {
+    auto core = listening_for_oem_recovery();
+    consensus(core, 0xB0, kOemRecoveryQuietMs + 450);
+    core.poll(kOemRecoveryQuietMs + 2501);
+    const auto retry = core.snapshot(kOemRecoveryQuietMs + 2501).recovery.due_ms;
+    core.poll(retry);
+    const auto query = lease_and_start(core, retry, retry);
+    core.on_tx_complete(query.token, retry + 200);
+    consensus(core, 0xB0, retry + 450);
+    core.on_frame(ByteView(frame(offset == 850 ? 0x30 : 0xBF).bytes), retry + offset);
+    core.poll(retry + 2501);
+    const auto snapshot = core.snapshot(retry + 2501);
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(snapshot.authority.state));
+    QC_CHECK(!snapshot.authority.speed_capability);
+  }
+}
+
 QC_TEST("recovery", "missed initial query quarantines its tail before retry wait") {
   auto core = provisioned();
   const auto oem = FrameCodec::encode_query(sender());

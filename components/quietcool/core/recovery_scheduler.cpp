@@ -4,9 +4,13 @@ namespace quietcool {
 
 void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms) {
   initial_report_.reset();
+  // Interrupting the last query marks it Complete. The next frame of
+  // that same wake must not buy another pair of queries.
+  const bool same_holdoff = now_ms < saturating_add(anchor_ms_, kOemHoldoffMs);
   const bool same_cycle =
       cause_ && *cause_ == RecoveryCause::OemActivity &&
-      phase_ != RecoveryPhase::Complete && phase_ != RecoveryPhase::Expired &&
+      (phase_ != RecoveryPhase::Complete || same_holdoff) &&
+      phase_ != RecoveryPhase::Expired &&
       now_ms <= expires_ms_;
   cause_ = RecoveryCause::OemActivity;
   anchor_ms_ = now_ms;
@@ -71,10 +75,17 @@ bool RecoveryScheduler::corroborate_report(FanState state, MonotonicMs now_ms) {
     return initial_report_ && initial_report_->semantically_equals(state);
   if (phase_ == RecoveryPhase::InitialResponse) {
     initial_report_ = state;
-    due_ms_ = saturating_add(now_ms, kOemRecoveryQuietMs);
     phase_ = RecoveryPhase::RetryWait;
+    defer_retry_after(now_ms);
   }
   return false;
+}
+
+void RecoveryScheduler::defer_retry_after(MonotonicMs last_activity_ms) {
+  if (cause_ != RecoveryCause::OemActivity || phase_ != RecoveryPhase::RetryWait)
+    return;
+  const auto quiet_until = saturating_add(last_activity_ms, kOemRecoveryQuietMs);
+  if (due_ms_ < quiet_until) due_ms_ = quiet_until;
 }
 
 void RecoveryScheduler::note_empty_window(MonotonicMs epoch_anchor_ms) {
