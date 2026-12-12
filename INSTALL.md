@@ -73,7 +73,7 @@ animated fan) start from
 its MDI icon font and 13 fan bitmaps from `fonts/` and `images/` via
 `${assets_root}`, which defaults to `"."` — the directory of the config the
 Builder is building (`/config/esphome`). A `github://` external component
-does not download those files, so validation fails with
+does not put assets in that directory, so validation fails with
 `Could not find file '/config/esphome/fonts/materialdesignicons-webfont.ttf'`
 (#44). With ESPHome **2026.7.0 or later**, change `assets_root` in the
 existing substitutions and replace the entire local `external_components:`

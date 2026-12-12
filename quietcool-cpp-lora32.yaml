@@ -77,9 +77,9 @@ substitutions:
   # config's secrets.yaml when an included file's directory has none.)
   #
   # ESPHome Device Builder / github:// installs (no checkout on disk, #44):
-  # the github:// external component fetches only the C++ component, never
-  # fonts/ or images/, so "." would point at the Builder's own config
-  # directory. Point assets_root at the SAME release tag's raw files instead;
+  # the github:// component cache is separate from the Builder's config
+  # directory, so "." won't find the repo's fonts/ or images/ there.
+  # Point assets_root at the SAME release tag's raw files instead;
   # `font` and `image` both download https:// paths at build time:
   #
   #   assets_root: "https://raw.githubusercontent.com/joyfulhouse/esphome-quietcool/v0.3.2"

@@ -3896,7 +3896,7 @@ class SourceTreeCopyTest(unittest.TestCase):
 class BuilderAssetsTest(unittest.TestCase):
     """Builder installs get display assets via one `assets_root` URL (#44).
 
-    A github:// source fetches only the component, so a Builder user points
+    A github:// source doesn't install assets beside the YAML, so users point
     `assets_root` at the release's raw-GitHub URL (INSTALL.md §1). That only
     works if EVERY local asset goes through `${assets_root}`: a bare
     `fonts/…` or `images/…` path would still look in the Builder's config
