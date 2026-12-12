@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core_types.h"
+#include "fan_state.h"
 
 namespace quietcool {
 
@@ -33,7 +33,7 @@ class RecoveryScheduler final {
   RecoveryDue poll(MonotonicMs now_ms) const;
   void note_query_started(MonotonicMs now_ms);
   void note_consensus();
-  bool corroborate_off(MonotonicMs now_ms);
+  bool corroborate_report(FanState state, MonotonicMs now_ms);
   void note_empty_window(MonotonicMs epoch_anchor_ms);
   RecoverySnapshot snapshot() const;
  private:
@@ -44,7 +44,7 @@ class RecoveryScheduler final {
   MonotonicMs due_ms_{0};
   MonotonicMs expires_ms_{0};
   std::uint8_t queries_started_{0};
-  bool initial_off_{false};
+  std::optional<FanState> initial_report_;
   std::uint32_t jitter_seed_;
 };
 

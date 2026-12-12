@@ -225,8 +225,8 @@ QC_TEST("wall_switch", "wake, delayed TIME and SPEED retries restart quiet") {
   QC_CHECK_EQ(core.snapshot(18860).logical_command_bursts, 0U);
 }
 
-QC_TEST("wall_switch", "marker 00 cannot corroborate a press or a local query") {
-  for (const auto value : {0x11, 0x31, 0x34, 0x38, 0x3F, 0x3C, 0x30}) {
+QC_TEST("wall_switch", "marker 00 cannot corroborate a passive press") {
+  for (const auto value : {0x11, 0x31, 0x34, 0x38, 0x3F, 0x3C, 0x30, 0x1F}) {
     auto core = provisioned();
     consensus(core, 0x80 | value, 100);
     consensus(core, value, 750);
@@ -235,12 +235,51 @@ QC_TEST("wall_switch", "marker 00 cannot corroborate a press or a local query") 
     QC_CHECK_EQ(snapshot.state, CoordinatorState::OemHoldoff);
     QC_CHECK(std::holds_alternative<UnknownStateAuthority>(snapshot.authority.state));
 
+    auto lone = provisioned();
+    consensus(lone, value, 100);
+    QC_CHECK_EQ(lone.snapshot(160).state, CoordinatorState::OemHoldoff);
+  }
+}
+
+QC_TEST("wall_switch", "local windows still accept genuine running 1F but not switch Off 30") {
+  for (const auto value : {0x1F, 0x30}) {
     auto manual = provisioned();
     manual.request_manual_refresh(0);
     const auto query = lease_and_start(manual, 0, 0);
     manual.on_tx_complete(query.token, 200);
     consensus(manual, value, 450);
-    QC_CHECK_EQ(manual.snapshot(510).state, CoordinatorState::OemHoldoff);
+    const auto snapshot = manual.snapshot(510);
+    QC_CHECK_EQ(std::holds_alternative<ConfirmedStateAuthority>(snapshot.authority.state),
+                value == 0x1F);
+  }
+  auto command = provisioned();
+  command.request_state(FanState::command(Speed::Low, Duration::Continuous), 0);
+  const auto burst = lease_and_start(command, 0, 0);
+  command.on_tx_complete(burst.token, 400);
+  consensus(command, 0x1F, 1200);
+  QC_CHECK_EQ(command.snapshot(1260).last_transaction_outcome, TransactionOutcome::Confirmed);
+}
+
+QC_TEST("wall_switch", "recovery requires matching running reports across windows") {
+  for (const auto retry : {0x1F, 0x9F, 0x3C, 0xB0}) {
+    auto core = provisioned();
+    core.on_frame(ByteView(frame(0x66).bytes), 0);
+    core.poll(kOemHoldoffMs);
+    MonotonicMs due = kOemRecoveryQuietMs;
+    for (const int value : {0x1F, retry}) {
+      core.poll(due);
+      const auto query = lease_and_start(core, due, due);
+      core.on_tx_complete(query.token, due + 200);
+      consensus(core, value, due + 450);
+      QC_CHECK(std::holds_alternative<UnknownStateAuthority>(
+          core.snapshot(due + 510).authority.state));
+      core.poll(due + kResponseTailEndMs + 1);
+      due = core.snapshot(due + kResponseTailEndMs + 1).recovery.due_ms;
+    }
+    const auto snapshot = core.snapshot(30000);
+    QC_CHECK_EQ(snapshot.state, CoordinatorState::Idle);
+    QC_CHECK_EQ(std::holds_alternative<ConfirmedStateAuthority>(snapshot.authority.state),
+                retry == 0x1F || retry == 0x9F);
   }
 }
 

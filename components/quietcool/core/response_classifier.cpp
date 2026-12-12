@@ -96,7 +96,7 @@ ClassifiedFrame ResponseClassifier::classify(ByteView input, SenderId sender,
   }
   if (position != WindowPosition::Accepting || !resolved.report)
     return InvalidOrIrrelevant{};
-  if (state->report_capability() == SpeedCapability::Unknown)
+  if (!state->is_on() && state->report_capability() == SpeedCapability::Unknown)
     return ExternalPriorityState{*state};
   return LocalResponseCandidate{*resolved.report, active.epoch_identity};
 }

@@ -131,7 +131,7 @@ Three things are worth spelling out, and the table claims nothing beyond them:
   input. Every equivalent request joins its active transaction without
   transmitting again or resetting its fixed, spaced attempt budget. After a
   physical OEM remote wakes, automatic recovery waits 11 s for quiet before
-  querying (at most two queries). A command-shaped Off needs agreement across
+  querying (at most two queries). Ambiguous reports need agreement across
   both queries and a clean tail; while authority is lost
   the OLED suffixes the state word with `?`.
 - **Direct RF fan control** — Off / Low / Medium / High on the fan entity,
