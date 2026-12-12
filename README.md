@@ -93,7 +93,7 @@ The workflow declares three jobs. Below is every command they run; setup steps
 | Job | Commands it runs |
 | --- | --- |
 | `core` | `make -C tests/cpp test`, `make -C tests/cpp test-adapter`, `make -C tests/cpp test-sanitized` |
-| `component` | `esphome config` on `quietcool-cpp-example.yaml`, `quietcool-cpp-example-sx126x.yaml`, `quietcool-cpp-lora-v3-bringup.yaml`, `quietcool-cpp-lora32.yaml`, `quietcool-cpp-diag.yaml`; then `esphome compile` on `quietcool-cpp-example.yaml` and `quietcool-cpp-example-sx126x.yaml` |
+| `component` | `esphome config` on `quietcool-cpp-example.yaml`, `quietcool-cpp-example-sx126x.yaml`, `quietcool-cpp-lora-v3-bringup.yaml`, `quietcool-cpp-lora32.yaml`, `quietcool-cpp-diag.yaml`; then `esphome compile` on `quietcool-cpp-example.yaml`, `quietcool-cpp-example-sx126x.yaml` and `quietcool-cpp-lora-v3-bringup.yaml` |
 | `legacy-yaml` | `python -m unittest tests.test_quietcool_esphome_config`; then `esphome config` **and** `esphome compile` on `legacy/quietcool-lora32.yaml` and `legacy/quietcool-lora-v3.yaml` |
 
 Three things are worth spelling out, and the table claims nothing beyond them:
@@ -105,8 +105,7 @@ Three things are worth spelling out, and the table claims nothing beyond them:
   sources against stubs. `test-sanitized` rebuilds **only the platform-free
   suite** under ASan/UBSan — the adapter suite is not sanitized.
 - The workflow never runs `esphome compile` on `quietcool-cpp-lora32.yaml` —
-  the config you actually flash — or on `quietcool-cpp-diag.yaml` or
-  `quietcool-cpp-lora-v3-bringup.yaml`. Their
+  the config you actually flash — or on `quietcool-cpp-diag.yaml`. Their
   display and entity lambdas are compiled only when someone runs the pre-PR
   checklist in [CONTRIBUTING.md](CONTRIBUTING.md) by hand. **Compile locally
   before you flash.**

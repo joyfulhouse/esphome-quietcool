@@ -21,9 +21,9 @@
   .venv/bin/esphome compile legacy/quietcool-lora-v3.yaml
   ```
 - `.github/workflows/ci.yml` runs `esphome config` on
-  `quietcool-cpp-lora32.yaml` (the config people actually flash),
-  `quietcool-cpp-diag.yaml` and `quietcool-cpp-lora-v3-bringup.yaml`, but never
-  `esphome compile` on those three — only the local builds check their display
+  `quietcool-cpp-lora32.yaml` (the config people actually flash) and
+  `quietcool-cpp-diag.yaml`, but never `esphome compile` on either — only
+  the local builds check their display
   and entity lambdas. Run them. If you change the workflow, update the
   "What `.github/workflows/ci.yml` runs" table in the README to match; it is
   maintained by hand, because what the workflow file lists and what GitHub
