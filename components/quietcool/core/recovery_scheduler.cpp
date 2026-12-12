@@ -82,7 +82,9 @@ bool RecoveryScheduler::corroborate_report(FanState state, MonotonicMs now_ms) {
 }
 
 void RecoveryScheduler::defer_retry_after(MonotonicMs last_activity_ms) {
-  if (cause_ != RecoveryCause::OemActivity || phase_ != RecoveryPhase::RetryWait)
+  // A contradiction re-arms QuietWait inside the same first-query tail.
+  if (cause_ != RecoveryCause::OemActivity || queries_started_ != 1 ||
+      (phase_ != RecoveryPhase::RetryWait && phase_ != RecoveryPhase::QuietWait))
     return;
   const auto quiet_until = saturating_add(last_activity_ms, kOemRecoveryQuietMs);
   if (due_ms_ < quiet_until) due_ms_ = quiet_until;

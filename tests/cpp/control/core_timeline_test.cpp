@@ -345,16 +345,15 @@ ConfirmationCore listening_for_oem_recovery() {
 }
 
 QC_TEST("wall_switch", "partial and late reports restart quiet without renewing the budget") {
-  for (const unsigned last : {450U, 610U, 1800U}) {
+  for (const unsigned last : {450U, 610U, 1800U, 2400U}) {
     auto core = listening_for_oem_recovery();
     const auto start = kOemRecoveryQuietMs;
     if (last == 450) core.on_frame(ByteView(frame(0xB0).bytes), start + last);
-    if (last == 610) {
-      consensus(core, 0xB0, start + 450);
-      core.on_frame(ByteView(frame(0xB0).bytes), start + last);
-    }
+    if (last == 610 || last == 2400) consensus(core, 0xB0, start + 450);
+    if (last == 610) core.on_frame(ByteView(frame(0xB0).bytes), start + last);
     core.poll(start + 1101);
-    if (last == 1800) core.on_frame(ByteView(frame(0xB0).bytes), start + last);
+    if (last == 2400) core.on_frame(ByteView(frame(0xBF).bytes), start + 1200);
+    if (last >= 1800) core.on_frame(ByteView(frame(0xB0).bytes), start + last);
     core.poll(start + 2501);
     const auto due = start + last + 11000;
     core.poll(due - 1);
