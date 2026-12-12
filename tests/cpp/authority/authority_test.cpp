@@ -62,6 +62,98 @@ QC_TEST("authority", "estimated expiry invalidates and never confirms OFF") {
               AuthorityLossReason::EstimatedTimerDeadline);
 }
 
+AcceptedObservation anchored_low_1h() {
+  auto value = accepted(FanState::observed(0xD1).value(),
+                        EvidenceSource::PostCommandConsensus, 1200);
+  value.transaction = TransactionId(2);
+  value.attempt = AttemptNumber(1);
+  value.command_completed_ms = 400;
+  value.anchors_local_timer = true;
+  return value;
+}
+
+QC_TEST("authority", "matching heartbeat keeps the local anchor (issue 41)") {
+  AuthorityStore authority;
+  authority.promote(anchored_low_1h(), 1200);
+  authority.promote(accepted(FanState::observed(0xD1).value(),
+                             EvidenceSource::HeartbeatQueryConsensus, 600000),
+                    600000);
+  const auto snapshot = authority.snapshot(600000);
+  const auto& state = std::get<ConfirmedStateAuthority>(snapshot.state);
+  QC_CHECK_EQ(state.source, EvidenceSource::HeartbeatQueryConsensus);
+  QC_CHECK_EQ(state.observed_ms, 600000U);
+  const auto timer = std::get<LocallyAnchoredTimerAuthority>(snapshot.timer);
+  QC_CHECK_EQ(timer.anchor_ms, 400U);
+  QC_CHECK_EQ(timer.expiry_ms, 3600400U);
+  QC_CHECK_EQ(authority.timer_deadline().value(), 3600400U);
+}
+
+QC_TEST("authority", "matching heartbeat at or past the deadline keeps it due") {
+  for (const MonotonicMs at : {MonotonicMs{3600400}, MonotonicMs{3600401}}) {
+    AuthorityStore authority;
+    authority.promote(anchored_low_1h(), 1200);
+    // A heartbeat consensus completing before poll() has processed the
+    // deadline must not replace it with a fresh full-duration bound
+    // (at + 1h); the original deadline stays due (PR #52 review).
+    authority.promote(accepted(FanState::observed(0xD1).value(),
+                               EvidenceSource::HeartbeatQueryConsensus, at),
+                      at);
+    QC_CHECK_EQ(authority.timer_deadline().value(), 3600400U);
+    const auto due = authority.timer_estimate_expired(at);
+    QC_CHECK_EQ(due.status, TimerExpiryStatus::Due);
+    const auto snapshot = authority.snapshot(at);
+    QC_CHECK_EQ(std::get<UnknownStateAuthority>(snapshot.state).reason,
+                AuthorityLossReason::EstimatedTimerDeadline);
+  }
+}
+
+QC_TEST("authority", "only a heartbeat source keeps the local anchor") {
+  for (const auto source : {EvidenceSource::RecoveryQueryConsensus,
+                            EvidenceSource::ManualQueryConsensus,
+                            EvidenceSource::BootQueryConsensus,
+                            EvidenceSource::TimerExpiryRecoveryConsensus,
+                            EvidenceSource::PassiveObservationConsensus}) {
+    AuthorityStore authority;
+    authority.promote(anchored_low_1h(), 1200);
+    authority.promote(accepted(FanState::observed(0xD1).value(), source, 600000),
+                      600000);
+    QC_CHECK(std::holds_alternative<ProgrammedDurationAuthority>(
+        authority.snapshot(600000).timer));
+  }
+}
+
+QC_TEST("authority", "heartbeat after invalidation or revalidation never revives an anchor") {
+  AuthorityStore invalidated;
+  invalidated.promote(anchored_low_1h(), 1200);
+  invalidated.invalidate(AuthorityLossReason::ExactOemQuery, 5000);
+  invalidated.promote(accepted(FanState::observed(0xD1).value(),
+                               EvidenceSource::HeartbeatQueryConsensus, 600000),
+                      600000);
+  QC_CHECK(std::holds_alternative<ProgrammedDurationAuthority>(
+      invalidated.snapshot(600000).timer));
+
+  AuthorityStore revalidating;
+  revalidating.promote(anchored_low_1h(), 1200);
+  revalidating.begin_manual_revalidation(5000);
+  revalidating.promote(accepted(FanState::observed(0xD1).value(),
+                                EvidenceSource::HeartbeatQueryConsensus, 600000),
+                       600000);
+  QC_CHECK(std::holds_alternative<ProgrammedDurationAuthority>(
+      revalidating.snapshot(600000).timer));
+}
+
+QC_TEST("authority", "heartbeat with a different program drops the anchor") {
+  for (const std::uint8_t reply : {0xD2, 0xE1, 0xDF, 0xD0}) {
+    AuthorityStore authority;
+    authority.promote(anchored_low_1h(), 1200);
+    authority.promote(accepted(FanState::observed(reply).value(),
+                               EvidenceSource::HeartbeatQueryConsensus, 600000),
+                      600000);
+    QC_CHECK(!std::holds_alternative<LocallyAnchoredTimerAuthority>(
+        authority.snapshot(600000).timer));
+  }
+}
+
 QC_TEST("authority", "a programmed duration carries its upper-bound deadline") {
   // Issue #35: the display half of the programmed-duration gap. The start
   // time is unknown, but a Hours1 program observed at t=100 cannot still be
@@ -192,42 +284,72 @@ QC_TEST("authority", "clear_confirmed_capability drops the sticky value") {
               SpeedCapability::Three);
 }
 
-// Issue #31 review: capability evidence that could be our own echo is admitted
-// only into an EMPTY slot. That is the whole reason a 2-speed fan — whose
-// confirming report is byte-identical to the command by construction — can
-// still teach its band, while an echo can never demote a fan whose capability
-// is already known from a frame that could not have been ours.
-QC_TEST("authority", "echo-ranked capability fills an empty slot but never overwrites") {
+// Issue #31 review, issue #46: command-shaped capability evidence (marker bits
+// 10 — our own echo, the paired remote's command, or a genuine 2-speed report)
+// is admitted only into an EMPTY slot. That is the whole reason a 2-speed fan —
+// whose every report is byte-identical to a command by construction — can
+// still teach its band, while neither an echo nor a wall-remote press can ever
+// demote a fan whose capability is already known.
+QC_TEST("authority", "command-shaped capability fills an empty slot but never overwrites") {
   {
     AuthorityStore authority;
     auto value = accepted(FanState::observed(0x9F).value(),
                           EvidenceSource::PostCommandConsensus, 100);
     value.capability = SpeedCapability::Two;
-    value.capability_evidence = CapabilityEvidence::PossiblyOwnEcho;
+    value.capability_evidence = CapabilityEvidence::CommandShaped;
     authority.promote(value, 100);
     QC_CHECK_EQ(authority.snapshot(100).speed_capability.value(),
                 SpeedCapability::Two);
+    // ...and a fresh unit that mis-learned Two from a command self-heals: the
+    // fan's first unambiguous report always wins.
+    authority.promote(accepted(FanState::observed(0xDF).value(),
+                               EvidenceSource::RecoveryQueryConsensus, 200), 200);
+    QC_CHECK_EQ(authority.snapshot(200).speed_capability.value(),
+                SpeedCapability::Three);
   }
   {
     AuthorityStore authority;
-    // Known Three from an unambiguous frame; an echo-ranked Two must bounce.
+    // Known Three from an unambiguous frame; a command-shaped Two must bounce,
+    // whatever window it was heard in (issue #46: passive observation).
     authority.promote(accepted(FanState::observed(0xDF).value(),
                                EvidenceSource::BootQueryConsensus, 100), 100);
-    auto echo = accepted(FanState::observed(0x9F).value(),
-                         EvidenceSource::PostCommandConsensus, 200);
-    echo.capability = SpeedCapability::Two;
-    echo.capability_evidence = CapabilityEvidence::PossiblyOwnEcho;
-    authority.promote(echo, 200);
+    auto remote = accepted(FanState::observed(0xBF).value(),
+                           EvidenceSource::PassiveObservationConsensus, 200);
+    remote.capability = SpeedCapability::Two;
+    remote.capability_evidence = CapabilityEvidence::CommandShaped;
+    authority.promote(remote, 200);
     QC_CHECK_EQ(authority.snapshot(200).speed_capability.value(),
                 SpeedCapability::Three);
-    // ...and the mis-learned case self-heals: an unambiguous frame always wins.
-    auto genuine = accepted(FanState::observed(0x9F).value(),
-                            EvidenceSource::ManualQueryConsensus, 300);
-    genuine.capability = SpeedCapability::Two;
-    authority.promote(genuine, 300);
-    QC_CHECK_EQ(authority.snapshot(300).speed_capability.value(),
-                SpeedCapability::Two);
   }
+}
+
+// Issue #46 follow-up: a fan-only capability carried by a single frame of the
+// consensus is Uncorroborated. It teaches a fresh unit, but one corrupted
+// reply must never re-teach a band that is already known.
+QC_TEST("authority", "uncorroborated capability fills an empty slot but never overwrites") {
+  AuthorityStore authority;
+  auto first = accepted(FanState::observed(0xDF).value(),
+                        EvidenceSource::BootQueryConsensus, 100);
+  first.capability_evidence = CapabilityEvidence::Uncorroborated;
+  authority.promote(first, 100);
+  QC_CHECK_EQ(authority.snapshot(100).speed_capability.value(),
+              SpeedCapability::Three);
+
+  auto corrupted = accepted(FanState::observed(0x5F).value(),
+                            EvidenceSource::HeartbeatQueryConsensus, 200);
+  corrupted.capability = SpeedCapability::One;
+  corrupted.capability_evidence = CapabilityEvidence::Uncorroborated;
+  authority.promote(corrupted, 200);
+  QC_CHECK_EQ(authority.snapshot(200).speed_capability.value(),
+              SpeedCapability::Three);
+
+  // A corroborated report still changes it: the fan really is different.
+  auto genuine = accepted(FanState::observed(0x5F).value(),
+                          EvidenceSource::HeartbeatQueryConsensus, 300);
+  genuine.capability = SpeedCapability::One;
+  authority.promote(genuine, 300);
+  QC_CHECK_EQ(authority.snapshot(300).speed_capability.value(),
+              SpeedCapability::One);
 }
 
 QC_TEST("authority", "restore creates diagnostic hint and no authority") {

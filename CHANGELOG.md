@@ -22,6 +22,41 @@ and this project adheres to
   asset is referenced through `${assets_root}` so the one override covers all
   of them.
 
+## [0.3.2] - 2026-12-09
+
+### Fixed
+
+- A 3-speed fan could drop to two listed speeds (LOW/HIGH, Medium missing in
+  Home Assistant and on the OLED) until the controller was restarted, while
+  `Fan Speed Capability` read 3 (#46). The paired wall remote's command
+  frames carry marker bits `10`, which is also the encoding of a 2-speed
+  capability, and they are sent under the sender ID the controller is bound
+  to. Only the controller's *own* echo was down-ranked (#31), so remote
+  bursts overheard in passive observation, or in the recovery-query window
+  the remote's activity arms, were taken as full-weight proof of a 2-speed
+  fan. Every command-shaped frame is now weak capability evidence in every
+  receive context: it can teach a fan whose band is still unknown, but never
+  lower one already known. Swapping in a 2-speed fan under the same remote ID
+  therefore needs Forget + Learn.
+- A single corrupted fan reply could re-teach the speed capability (#46).
+  Matching state bytes are the protocol's only integrity check, and a reply
+  with bit 6 or 7 lost in both bytes is a valid frame naming a different
+  capability; one such frame completing a consensus was enough to store it.
+  A fan-reported capability must now be carried by at least two independent
+  frames of a consensus, and outnumber any other, before it can change a
+  capability that is already known. A single frame still teaches a fan whose
+  band is unknown.
+
+### Changed
+
+- The listed speed band is no longer latched until reboot. It still never
+  widens while a Home Assistant API client is connected (HA caches the speed
+  count per connection), but it is re-derived from the confirmed capability
+  whenever no API client is connected, so any narrowing is corrected at the
+  next reconnect instead of needing a manual restart (#46). Builds with MQTT
+  keep the until-reboot latch. Band changes are logged at INFO under
+  `quietcool.fan`.
+
 ## [0.3.1] - 2026-11-01
 
 ### Fixed
@@ -100,7 +135,8 @@ and this project adheres to
   reference configuration with OLED status display.
 - Replaces the legacy YAML-only build (retained under `legacy/`).
 
-[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.1.0...v0.2.0

@@ -77,7 +77,10 @@ QC_TEST("consensus", "one exact plus an independent match reaches consensus") {
   QC_CHECK_EQ(consensus->state.raw_byte(), 0xDF);
   QC_CHECK_EQ(consensus->confidence, EvidenceConfidence::ExactBackedConsensus);
   QC_CHECK_EQ(consensus->independent_candidates, 2);
-  QC_CHECK_EQ(consensus->capability, SpeedCapability::Three);
+  // The two frames agree on the STATE (same canonical byte) but name different
+  // fan-only capabilities, one vote each. This used to report the later
+  // frame's; a split is now no capability at all (issue #46 follow-up).
+  QC_CHECK_EQ(consensus->capability, SpeedCapability::Unknown);
 }
 
 QC_TEST("consensus", "recovered-only consensus requires three independent candidates") {
@@ -118,58 +121,74 @@ QC_TEST("consensus", "canonical change resets all group facts") {
   QC_CHECK(!snapshot.has_exact);
 }
 
-// Issue #31 review: a 2-speed fan's confirming report is byte-identical to the
-// command frame — both carry marker bits 10 — so the echo filter cannot tell
-// them apart. It must therefore RANK the evidence, not drop it: dropping it
-// would make capability Two unlearnable on the command path, so a fan driven
-// only by successful commands would never confirm or persist its band and
-// every boot would fall back to the conservative unknown-capability
-// assumption.
-QC_TEST("consensus", "an echo-indistinguishable candidate still teaches the band") {
+// Issue #31 review: a 2-speed fan's confirming report is byte-identical to a
+// command frame — both carry marker bits 10 — so the receiver cannot tell them
+// apart. It must therefore RANK the evidence, not drop it: dropping it would
+// make capability Two unlearnable, so a 2-speed fan would never confirm or
+// persist its band and every boot would fall back to the conservative
+// unknown-capability assumption.
+QC_TEST("consensus", "a command-shaped candidate still teaches the band") {
   ConsensusTracker tracker;
-  QC_CHECK(!tracker.observe(response(0xCB, 0x9F), 100, 0x9F).has_value());
-  const auto consensus = tracker.observe(response(0xCB, 0x9F), 160, 0x9F);
-  QC_CHECK(consensus.has_value());
-  QC_CHECK_EQ(consensus->capability, SpeedCapability::Two);
-  QC_CHECK_EQ(consensus->capability_evidence,
-              CapabilityEvidence::PossiblyOwnEcho);
-}
-
-// ...but that evidence is the WEAKEST kind. A 3-speed fan answers our 0xAF
-// command with 0xEF: a different raw byte, the same canonical byte, so it
-// joins the very same group. Its Three must beat the echo's aliased Two
-// whichever frame lands first — otherwise arrival order decides the fan's
-// band.
-QC_TEST("consensus", "unambiguous capability outranks an echo alias in both orders") {
-  {
-    ConsensusTracker tracker;  // echo first, genuine second
-    tracker.observe(response(0xCB, 0xAF), 100, 0xAF);
-    const auto consensus = tracker.observe(response(0xCB, 0xEF), 160, 0xAF);
-    QC_CHECK(consensus.has_value());
-    QC_CHECK_EQ(consensus->capability, SpeedCapability::Three);
-    QC_CHECK_EQ(consensus->capability_evidence,
-                CapabilityEvidence::Unambiguous);
-  }
-  {
-    ConsensusTracker tracker;  // genuine first, echo second
-    tracker.observe(response(0xCB, 0xEF), 100, 0xAF);
-    const auto consensus = tracker.observe(response(0xCB, 0xAF), 160, 0xAF);
-    QC_CHECK(consensus.has_value());
-    QC_CHECK_EQ(consensus->capability, SpeedCapability::Three);
-    QC_CHECK_EQ(consensus->capability_evidence,
-                CapabilityEvidence::Unambiguous);
-  }
-}
-
-// No local command byte in flight (every query window) means nothing can be
-// our echo, whatever the marker bits say.
-QC_TEST("consensus", "without an outbound byte every candidate is unambiguous") {
-  ConsensusTracker tracker;
-  tracker.observe(response(0xCB, 0x9F), 100);
+  QC_CHECK(!tracker.observe(response(0xCB, 0x9F), 100).has_value());
   const auto consensus = tracker.observe(response(0xCB, 0x9F), 160);
   QC_CHECK(consensus.has_value());
   QC_CHECK_EQ(consensus->capability, SpeedCapability::Two);
-  QC_CHECK_EQ(consensus->capability_evidence, CapabilityEvidence::Unambiguous);
+  QC_CHECK_EQ(consensus->capability_evidence,
+              CapabilityEvidence::CommandShaped);
+}
+
+// ...but that evidence is the WEAKEST kind. A 3-speed fan answers a 0xAF
+// command with 0xEF: a different raw byte, the same canonical byte, so it
+// joins the very same group. Its Three must beat the command's aliased Two
+// whichever frame lands first — otherwise arrival order decides the fan's
+// band.
+QC_TEST("consensus", "a fan-only capability outranks a command alias in both orders") {
+  {
+    ConsensusTracker tracker;  // command first, genuine second
+    tracker.observe(response(0xCB, 0xAF), 100);
+    const auto consensus = tracker.observe(response(0xCB, 0xEF), 160);
+    QC_CHECK(consensus.has_value());
+    QC_CHECK_EQ(consensus->capability, SpeedCapability::Three);
+    // One fan frame names the band but is not corroboration (issue #46).
+    QC_CHECK_EQ(consensus->capability_evidence,
+                CapabilityEvidence::Uncorroborated);
+  }
+  {
+    ConsensusTracker tracker;  // genuine first, command second
+    tracker.observe(response(0xCB, 0xEF), 100);
+    const auto consensus = tracker.observe(response(0xCB, 0xAF), 160);
+    QC_CHECK(consensus.has_value());
+    QC_CHECK_EQ(consensus->capability, SpeedCapability::Three);
+    // One fan frame names the band but is not corroboration (issue #46).
+    QC_CHECK_EQ(consensus->capability_evidence,
+                CapabilityEvidence::Uncorroborated);
+  }
+}
+
+// Issue #46: the rank is a property of the frame's SHAPE, not of the window it
+// was heard in. No window can rule out the paired OEM remote, whose commands
+// carry our sender ID and marker bits 10; only bit 6 — which no command
+// constructor sets — makes a capability unambiguous.
+QC_TEST("consensus", "only a capability no command can carry is unambiguous") {
+  const std::array<std::uint8_t, 4> command_shaped{{0x9F, 0xAF, 0xBF, 0x90}};
+  for (const auto byte : command_shaped) {
+    ConsensusTracker tracker;
+    tracker.observe(response(0xCB, byte), 100);
+    const auto consensus = tracker.observe(response(0xCB, byte), 160);
+    QC_CHECK(consensus.has_value());
+    QC_CHECK_EQ(consensus->capability, SpeedCapability::Two);
+    QC_CHECK_EQ(consensus->capability_evidence,
+                CapabilityEvidence::CommandShaped);
+  }
+  const std::array<std::uint8_t, 2> fan_only{{0x5F, 0xDF}};
+  for (const auto byte : fan_only) {
+    ConsensusTracker tracker;
+    tracker.observe(response(0xCB, byte), 100);
+    const auto consensus = tracker.observe(response(0xCB, byte), 160);
+    QC_CHECK(consensus.has_value());
+    QC_CHECK_EQ(consensus->capability_evidence,
+                CapabilityEvidence::Unambiguous);
+  }
 }
 
 QC_TEST("consensus", "special responses do not participate or reset") {
@@ -179,6 +198,57 @@ QC_TEST("consensus", "special responses do not participate or reset") {
   QC_CHECK(tracker.observe(response(0xCB, 0x1F), 60).has_value());
   tracker.reset();
   QC_CHECK(!tracker.snapshot().has_group);
+}
+
+}  // namespace
+}  // namespace quietcool
+
+namespace quietcool {
+namespace {
+
+// Issue #46 follow-up: matching state bytes are the protocol's only integrity
+// check, and the reporter's link was logged corrupting both alike. A reply
+// with bit 6 lost (0xDF -> 0x9F) or bit 7 lost (0xDF -> 0x5F) is a valid frame
+// with the same canonical byte and a different capability. One such frame must
+// not be able to name the band of a consensus it merely completes.
+QC_TEST("consensus", "one corrupted reply cannot carry a corroborated capability") {
+  struct Case { std::array<std::uint8_t, 3> bytes; std::size_t size;
+                SpeedCapability capability; CapabilityEvidence evidence; };
+  const std::array<Case, 7> cases{{
+      // Clean replies: corroborated.
+      {{{0xDF, 0xDF, 0}}, 2, SpeedCapability::Three, CapabilityEvidence::Unambiguous},
+      {{{0x5F, 0x5F, 0}}, 2, SpeedCapability::One, CapabilityEvidence::Unambiguous},
+      // Bit 6 lost on either frame: the surviving Three stands, uncorroborated.
+      {{{0xDF, 0x9F, 0}}, 2, SpeedCapability::Three, CapabilityEvidence::Uncorroborated},
+      {{{0x9F, 0xDF, 0}}, 2, SpeedCapability::Three, CapabilityEvidence::Uncorroborated},
+      // Bit 7 lost on either frame: one vote each, so no capability at all.
+      {{{0xDF, 0x5F, 0}}, 2, SpeedCapability::Unknown, CapabilityEvidence::Uncorroborated},
+      {{{0x5F, 0xDF, 0}}, 2, SpeedCapability::Unknown, CapabilityEvidence::Uncorroborated},
+      // No capability metadata and one fan frame (a remote press, then a reply).
+      {{{0x1F, 0xDF, 0}}, 2, SpeedCapability::Three, CapabilityEvidence::Uncorroborated},
+  }};
+  for (const auto& c : cases) {
+    ConsensusTracker tracker;
+    std::optional<Consensus> consensus;
+    for (std::size_t i = 0; i < c.size; ++i)
+      consensus = tracker.observe(response(0xCB, c.bytes[i]),
+                                  100 + 60 * static_cast<MonotonicMs>(i));
+    QC_CHECK(consensus.has_value());
+    QC_CHECK_EQ(consensus->capability, c.capability);
+    QC_CHECK_EQ(consensus->capability_evidence, c.evidence);
+  }
+}
+
+// A same-burst repeat is not a second witness: it neither counts toward the
+// consensus nor casts a capability vote.
+QC_TEST("consensus", "same-burst repeats do not corroborate a capability") {
+  ConsensusTracker tracker;
+  tracker.observe(response(0xCB, 0x1F), 100);
+  QC_CHECK(!tracker.observe(response(0xCB, 0x5F), 110).has_value());
+  QC_CHECK(!tracker.observe(response(0xCB, 0x5F), 120).has_value());
+  const auto consensus = tracker.observe(response(0xCB, 0x1F), 180);
+  QC_CHECK(consensus.has_value());
+  QC_CHECK_EQ(consensus->capability, SpeedCapability::Unknown);
 }
 
 }  // namespace

@@ -273,6 +273,29 @@ CoreEffects ConfirmationCore::apply_consensus(const Consensus &value,
                                  {},
                                  {},
                                  false};
+    // A heartbeat whose query went out before the pending timer-expiry
+    // recovery query was due straddles the fan's real expiry (the anchor is
+    // deliberately early), so its reply cannot settle it: leave authority
+    // Unknown(EstimatedTimerDeadline) and the recovery armed. Its tail then
+    // ends by due + kResponseTailEndMs <= deadline + 3.5 s, inside the 5 s
+    // allowance, so the tail exit always routes into that recovery query.
+    // A heartbeat sent at/after the due time is as late as the recovery
+    // query itself, and one answering after the allowance has lapsed is the
+    // only fresh evidence left; both settle the expiry like any query
+    // consensus (PR #52 review rounds 1-2, issue #41).
+    const auto recovery = recovery_.snapshot();
+    const bool timer_expiry_recovery_live =
+        recovery.cause == RecoveryCause::EstimatedTimerExpiry &&
+        recovery.phase != RecoveryPhase::Inactive &&
+        recovery.phase != RecoveryPhase::Complete &&
+        recovery.phase != RecoveryPhase::Expired &&
+        now_ms <= recovery.expires_ms;
+    if (source == EvidenceSource::HeartbeatQueryConsensus &&
+        timer_expiry_recovery_live && window_ &&
+        window_->anchor_ms() < recovery.due_ms) {
+      enter_tail(ReturnIdle{}, value.state);
+      return effects;
+    }
     promote_authority(accepted, now_ms, effects);
     recovery_.note_consensus();
     recovery_.cancel();

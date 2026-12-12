@@ -94,9 +94,9 @@ using TimerAuthority = std::variant<UnknownTimerAuthority,
 struct AcceptedObservation final {
   FanState state;
   SpeedCapability capability;
-  // Rank of `capability` (issue #31 review). PossiblyOwnEcho may only FILL an
-  // empty sticky slot; it may never overwrite a capability already learned
-  // from a frame that could not have been our own transmission.
+  // Rank of `capability` (issue #31 review, issue #46). Only Unambiguous may
+  // overwrite a capability already learned; CommandShaped and Uncorroborated
+  // may only FILL an empty sticky slot.
   CapabilityEvidence capability_evidence;
   EvidenceSource source;
   EvidenceConfidence confidence;
@@ -145,6 +145,7 @@ class AuthorityStore final {
  private:
   void set_unknown(AuthorityLossReason reason, TimerLossReason timer_reason,
                    MonotonicMs now_ms);
+  bool local_timer_survives_heartbeat(const AcceptedObservation& accepted) const;
   StateAuthority state_;
   TimerAuthority timer_;
   std::optional<Speed> remembered_speed_;

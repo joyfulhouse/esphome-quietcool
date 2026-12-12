@@ -749,15 +749,58 @@ QC_TEST("passive_observation",
   core.on_frame(ByteView(response.bytes),
                 deadline - kMinIndependentCandidateGapMs);
   core.poll(deadline);
-  const auto effects = core.on_frame(ByteView(response.bytes), deadline);
+  core.on_frame(ByteView(response.bytes), deadline);
 
-  const auto authority = published(effects);
+  // The expiry's passive cleanup left the local response consensus intact:
+  // the second candidate completed it, so the heartbeat window closed into
+  // the response tail rather than as a miss.
+  const auto snapshot = core.snapshot(deadline);
+  QC_CHECK_EQ(snapshot.state, CoordinatorState::ResponseTailQuarantine);
+  QC_CHECK_EQ(snapshot.heartbeat_misses, 0U);
+  // That consensus straddles the fan's real expiry, so it does not settle the
+  // already-fired estimated deadline (PR #52 review, issue #41): authority
+  // stays Unknown and the bounded timer-expiry recovery stays armed.
+  const auto* unknown =
+      std::get_if<UnknownStateAuthority>(&snapshot.authority.state);
+  QC_CHECK(unknown != nullptr);
+  QC_CHECK_EQ(unknown->reason, AuthorityLossReason::EstimatedTimerDeadline);
+  QC_CHECK_EQ(snapshot.recovery.cause,
+              std::optional<RecoveryCause>(RecoveryCause::EstimatedTimerExpiry));
+}
+
+// Issue #46: the paired wall remote's command frames carry the handheld marker
+// bits 10, which is also the encoding of SpeedCapability::Two, and they are
+// sent under the very sender ID the bridge is bound to. Two remote bursts heard
+// while Idle used to promote with a full-weight Two, demoting a fan already
+// proven to have three speeds; the entity band latched at 2 until a reboot even
+// though the fan's next real report healed the sticky capability back to Three.
+QC_TEST("passive_observation",
+        "remote command bursts cannot demote a known three-speed fan") {
+  ConfirmationCore core(CoreConfig{23});
+  RestorableState restored;
+  restored.sender = passive_sender();
+  restored.speed_capability = SpeedCapability::Three;
+  core.restore(restored, 0);
+
+  passive_consensus(core, 0xBF, 1000);
+  const auto authority = published(
+      passive_consensus(core, 0xBF, 1060 + kPassiveReplyAcceptStartMs));
   QC_CHECK(authority.has_value());
-  const auto* confirmed =
-      std::get_if<ConfirmedStateAuthority>(&authority->state);
-  QC_CHECK(confirmed != nullptr);
-  QC_CHECK_EQ(confirmed->source, EvidenceSource::HeartbeatQueryConsensus);
-  QC_CHECK_EQ(confirmed->state.raw_byte(), std::uint8_t(0xD1));
+  QC_CHECK(std::holds_alternative<ConfirmedStateAuthority>(authority->state));
+  QC_CHECK_EQ(authority->speed_capability.value(), SpeedCapability::Three);
+}
+
+// ...while a fan whose band is still unknown may learn Two from the same
+// frames: a genuine 2-speed fan's report is byte-identical to a command, so
+// this is the only way its band is ever learned from passive traffic.
+QC_TEST("passive_observation",
+        "command-shaped bursts still teach an unknown band") {
+  auto core = passive_core();
+  passive_consensus(core, 0xBF, 1000);
+  const auto authority = published(
+      passive_consensus(core, 0xBF, 1060 + kPassiveReplyAcceptStartMs));
+  QC_CHECK(authority.has_value());
+  QC_CHECK_EQ(authority->speed_capability.value(), SpeedCapability::Two);
 }
 
 }  // namespace
