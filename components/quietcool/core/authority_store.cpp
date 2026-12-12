@@ -118,7 +118,7 @@ void AuthorityStore::promote(const AcceptedObservation& accepted,
   // Sticky: overwritten by every confirmed report that carries a capability,
   // never cleared by invalidate() — the capability describes the bound fan,
   // not the freshness of the current authority claim (issue #31). It is
-  // cleared only through clear_confirmed_capability(), when the binding
+  // cleared only through clear_binding_speeds(), when the binding
   // itself changes (Forget, or learning a different fan).
   //
   // Only Unambiguous evidence — a fan-only capability carried by at least two
@@ -192,8 +192,9 @@ void AuthorityStore::invalidate(AuthorityLossReason reason, MonotonicMs now_ms) 
   set_unknown(reason, TimerLossReason::StateInvalidated, now_ms);
 }
 
-void AuthorityStore::clear_confirmed_capability() {
+void AuthorityStore::clear_binding_speeds() {
   confirmed_capability_.reset();
+  remembered_speed_.reset();
 }
 
 void AuthorityStore::record_diagnostic(FanState state) { last_diagnostic_ = state; }

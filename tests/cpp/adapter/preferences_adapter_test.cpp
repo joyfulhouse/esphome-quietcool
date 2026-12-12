@@ -297,7 +297,7 @@ QC_TEST("preferences", "forget erases the persisted capability") {
 // its capability field is authoritative. Learning a DIFFERENT fan emits it
 // with no capability, and the adapter must NOT re-persist the previous fan's
 // value under the new sender — that stale value would survive reboots.
-QC_TEST("preferences", "re-provisioning replaces the persisted capability") {
+QC_TEST("preferences", "re-provisioning replaces persisted speed and capability") {
   ScopedPreferences preferences;
   constexpr std::uint32_t kOtherSenderBe = 0xCB0011EFU;
   {
@@ -305,6 +305,7 @@ QC_TEST("preferences", "re-provisioning replaces the persisted capability") {
     adapter.load();
     QC_CHECK(provision(adapter));
     QC_CHECK(save_capability(adapter, SpeedCapability::Two));
+    QC_CHECK(save_remembered_speed(adapter, ::quietcool::Speed::High));
     // Re-learned to a different fan: the core's sticky value was cleared, so
     // the request carries nullopt.
     QC_CHECK(adapter.apply(PersistenceRequest{
@@ -316,6 +317,7 @@ QC_TEST("preferences", "re-provisioning replaces the persisted capability") {
   const auto restored = reborn.load();
   QC_CHECK_EQ(restored.sender->as_be_u32(), kOtherSenderBe);
   QC_CHECK(!restored.speed_capability.has_value());
+  QC_CHECK(!restored.remembered_speed);
 
   // And a same-fan re-learn (core kept its sticky value) carries it through.
   {
@@ -323,11 +325,13 @@ QC_TEST("preferences", "re-provisioning replaces the persisted capability") {
     adapter.load();
     QC_CHECK(adapter.apply(PersistenceRequest{
         PersistenceKind::SaveProvisioning,
-        SenderId::from_be_u32(kOtherSenderBe).value(), std::nullopt,
+        SenderId::from_be_u32(kOtherSenderBe).value(), ::quietcool::Speed::Low,
         SpeedCapability::Three}));
   }
   EspHomePreferencesAdapter again(kPreferenceKey, 0);
-  QC_CHECK_EQ(again.load().speed_capability.value(), SpeedCapability::Three);
+  const auto same = again.load();
+  QC_CHECK_EQ(same.speed_capability.value(), SpeedCapability::Three);
+  QC_CHECK_EQ(same.remembered_speed, ::quietcool::Speed::Low);
 }
 
 QC_TEST("preferences", "SaveSpeedCapability without a value is refused") {

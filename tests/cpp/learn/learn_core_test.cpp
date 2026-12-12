@@ -92,10 +92,12 @@ std::optional<RefusalReason> refusal_reason(const CoreEffects& effects) {
 SenderId bound_sender() { return SenderId::from_be_u32(0xCB004739U).value(); }
 
 ConfirmationCore provisioned_core(
-    std::optional<SpeedCapability> capability = std::nullopt) {
+    std::optional<SpeedCapability> capability = std::nullopt,
+    std::optional<Speed> remembered_speed = std::nullopt) {
   ConfirmationCore core(CoreConfig{23});
   RestorableState restored;
   restored.sender = bound_sender();
+  restored.remembered_speed = remembered_speed;
   restored.speed_capability = capability;
   core.restore(restored, 0);
   return core;
@@ -395,21 +397,26 @@ QC_TEST("learn", "a refused learn does not disturb the sticky capability") {
 // reports. The SaveProvisioning has to carry that emptiness: the adapter
 // re-encodes the whole record under the new sender, so a stale value here
 // would outlive reboots and mis-aim the new fan's commands.
-QC_TEST("learn", "forget then learn a different fan drops the old fan's capability") {
-  auto core = provisioned_core(SpeedCapability::Two);
+QC_TEST("learn", "forget then learn drops the old fan's speed and capability") {
+  auto core = provisioned_core(SpeedCapability::Two, Speed::High);
+  QC_CHECK_EQ(core.snapshot(0).authority.remembered_speed, Speed::High);
 
   const auto forgotten = core.request_forget(1);
+  QC_CHECK(!core.snapshot(1).authority.remembered_speed);
   QC_CHECK(!core.snapshot(1).authority.speed_capability.has_value());
   const auto forget_publish = published_authority(forgotten);
   QC_CHECK(forget_publish.has_value());
   QC_CHECK(!forget_publish->speed_capability.has_value());
+  QC_CHECK(!forget_publish->remembered_speed);
 
   const auto learned = learn_fan(core, 0x40, 2);  // a different fan
   QC_CHECK_EQ(core.snapshot(1205).state, CoordinatorState::Idle);
+  QC_CHECK(!core.snapshot(1205).authority.remembered_speed);
   QC_CHECK(!core.snapshot(1205).authority.speed_capability.has_value());
 
   const auto save = save_provisioning_request(learned);
   QC_CHECK(save.has_value());
+  QC_CHECK(!save->remembered_speed);
   QC_CHECK_EQ(save->sender->as_be_u32(), 0xCB004740U);
   QC_CHECK(!save->speed_capability.has_value());
 
@@ -427,13 +434,16 @@ QC_TEST("learn", "forget then learn a different fan drops the old fan's capabili
 // fan must still keep it (the fan did not change).
 QC_TEST("learn", "binding a different fan clears the sticky capability") {
   auto core = ConfirmationCoreTestBuilder::make_provisioned_learning(
-      0, SpeedCapability::Two);
+      0, SpeedCapability::Two, Speed::High);
+  QC_CHECK_EQ(core.snapshot(0).authority.remembered_speed, Speed::High);
   const auto effects = learn_frames(core, command(0x40, 0x9F), 0);
   QC_CHECK_EQ(core.snapshot(1203).state, CoordinatorState::Idle);
   QC_CHECK(!core.snapshot(1203).authority.speed_capability.has_value());
+  QC_CHECK(!core.snapshot(1203).authority.remembered_speed);
 
   const auto save = save_provisioning_request(effects);
   QC_CHECK(save.has_value());
+  QC_CHECK(!save->remembered_speed);
   QC_CHECK_EQ(save->sender->as_be_u32(), 0xCB004740U);
   QC_CHECK(!save->speed_capability.has_value());
 
@@ -444,7 +454,7 @@ QC_TEST("learn", "binding a different fan clears the sticky capability") {
 
 QC_TEST("learn", "re-binding the same fan keeps the sticky capability") {
   auto core = ConfirmationCoreTestBuilder::make_provisioned_learning(
-      0, SpeedCapability::Two);
+      0, SpeedCapability::Two, Speed::High);
   const auto same = frame_from(
       ConfirmationCoreTestBuilder::provisioned_learning_sender().as_be_u32(),
       0x9F);
@@ -456,6 +466,8 @@ QC_TEST("learn", "re-binding the same fan keeps the sticky capability") {
   const auto save = save_provisioning_request(effects);
   QC_CHECK(save.has_value());
   QC_CHECK_EQ(save->speed_capability.value(), SpeedCapability::Two);
+  QC_CHECK_EQ(save->remembered_speed, Speed::High);
+  QC_CHECK_EQ(core.snapshot(1203).authority.remembered_speed, Speed::High);
 
   const auto published = published_authority(effects);
   QC_CHECK(published.has_value());
