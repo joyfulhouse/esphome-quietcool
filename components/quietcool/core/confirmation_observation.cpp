@@ -296,6 +296,18 @@ CoreEffects ConfirmationCore::apply_consensus(const Consensus &value,
       enter_tail(ReturnIdle{}, value.state);
       return effects;
     }
+    // A wall switch can send the exact two-speed Off reply during our query.
+    // Require Off consensus in both independent OEM recovery windows (#50).
+    if (source == EvidenceSource::RecoveryQueryConsensus && !value.state.is_on() &&
+        value.capability_evidence != CapabilityEvidence::Unambiguous) {
+      if (recovery_.corroborate_off(now_ms))
+        enter_tail(ConfirmRecoveryOff{accepted}, value.state);
+      else if (recovery_.snapshot().phase == RecoveryPhase::RetryWait)
+        enter_tail(BeginRecoveryRetryWait{}, value.state);
+      else
+        enter_tail(ReturnIdle{}, value.state);
+      return effects;
+    }
     promote_authority(accepted, now_ms, effects);
     recovery_.note_consensus();
     recovery_.cancel();
@@ -453,6 +465,14 @@ CoreEffects ConfirmationCore::expire_tail(MonotonicMs now_ms) {
   const auto exit = std::get<TailQuarantineContext>(context_).exit;
   window_.reset();
   consensus_.reset();
+  if (const auto* off = std::get_if<ConfirmRecoveryOff>(&exit)) {
+    CoreEffects effects;
+    promote_authority(off->observation, now_ms, effects);
+    recovery_.cancel();
+    state_ = CoordinatorState::Idle;
+    context_ = IdleContext{};
+    return effects;
+  }
   if (std::holds_alternative<BeginDeferredCommand>(exit) && deferred_command_) {
     return begin_deferred(now_ms);
   }
@@ -492,8 +512,15 @@ CoreEffects ConfirmationCore::handle_tail_frame(EventKind kind,
                                                 MonotonicMs now_ms) {
   if (kind == EventKind::TailExpired)
     return expire_tail(now_ms);
-  if (kind == EventKind::LocalTailContradiction)
+  if (kind == EventKind::LocalTailContradiction) {
     authority_.invalidate(AuthorityLossReason::ContradictoryTail, now_ms);
+    if (auto* tail = std::get_if<TailQuarantineContext>(&context_)) {
+      if (std::holds_alternative<BeginRecoveryRetryWait>(tail->exit))
+        recovery_.arm_from_oem_activity(now_ms);
+      if (std::holds_alternative<ConfirmRecoveryOff>(tail->exit))
+        tail->exit = ReturnIdle{};
+    }
+  }
   if (state_ == CoordinatorState::PostCommandListening && transaction_) {
     const auto tx = transaction_->snapshot();
     state_ = CoordinatorState::PostCommandTailWait;

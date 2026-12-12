@@ -199,10 +199,80 @@ QC_TEST("REG-C", "repeated OEM traffic keeps bridge silent") {
     QC_CHECK_EQ(tx_count(core.on_frame(ByteView(query.bytes), now)), 0U);
     QC_CHECK_EQ(tx_count(core.poll(now)), 0U);
   }
-  QC_CHECK_EQ(tx_count(core.poll(13999)), 0U);
-  core.poll(14000);
-  QC_CHECK_EQ(core.snapshot(14000).state, CoordinatorState::RecoveryQueryPending);
-  QC_CHECK(requested_tx(core.poll(14000)).has_value());
+  QC_CHECK_EQ(tx_count(core.poll(21999)), 0U);
+  core.poll(22000);
+  QC_CHECK_EQ(core.snapshot(22000).state, CoordinatorState::RecoveryQueryPending);
+  QC_CHECK(requested_tx(core.poll(22000)).has_value());
+}
+
+QC_TEST("wall_switch", "wake, delayed TIME and SPEED retries restart quiet") {
+  auto core = provisioned();
+  core.on_frame(ByteView(frame(0x66).bytes), 0);
+  consensus(core, 0xE0, 725);
+  core.poll(3000);
+  for (MonotonicMs now = 4000; now <= 7000; now += 100) {
+    QC_CHECK(!requested_tx(core.poll(now)));
+    QC_CHECK(!requested_tx(core.request_heartbeat(now, 60000)));
+  }
+  consensus(core, 0xBC, 7100);
+  consensus(core, 0x3C, 7800);
+  core.poll(10000);
+  QC_CHECK(!requested_tx(core.poll(18859)));
+  QC_CHECK_EQ(core.snapshot(18859).state, CoordinatorState::RecoveryQuietWait);
+  core.poll(18860);
+  const auto query = lease_and_start(core, 18860, 18860);
+  QC_CHECK_EQ(query.reason, TxReason::RecoveryQueryInitial);
+  QC_CHECK_EQ(core.snapshot(18860).logical_command_bursts, 0U);
+}
+
+QC_TEST("wall_switch", "marker 00 cannot corroborate a press or a local query") {
+  for (const auto value : {0x11, 0x31, 0x34, 0x38, 0x3F, 0x3C, 0x30}) {
+    auto core = provisioned();
+    consensus(core, 0x80 | value, 100);
+    consensus(core, value, 750);
+    const auto snapshot = core.snapshot(810);
+    QC_CHECK_EQ(snapshot.passive_confirmations_promoted, 0U);
+    QC_CHECK_EQ(snapshot.state, CoordinatorState::OemHoldoff);
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(snapshot.authority.state));
+
+    auto manual = provisioned();
+    manual.request_manual_refresh(0);
+    const auto query = lease_and_start(manual, 0, 0);
+    manual.on_tx_complete(query.token, 200);
+    consensus(manual, value, 450);
+    QC_CHECK_EQ(manual.snapshot(510).state, CoordinatorState::OemHoldoff);
+  }
+}
+
+QC_TEST("wall_switch", "ambiguous recovery Off needs two clean query epochs") {
+  for (const int conflict : {0, 1, 2}) {
+    auto core = provisioned();
+    core.on_frame(ByteView(frame(0x66).bytes), 0);
+    core.poll(kOemHoldoffMs);
+    MonotonicMs due = kOemRecoveryQuietMs;
+    for (int attempt = 1; attempt <= 2; ++attempt) {
+      core.poll(due);
+      const auto query = lease_and_start(core, due, due);
+      core.on_tx_complete(query.token, due + 200);
+      consensus(core, 0xB0, due + 450);
+      QC_CHECK(std::holds_alternative<UnknownStateAuthority>(
+          core.snapshot(due + 510).authority.state));
+      if (conflict == attempt) consensus(core, 0xBF, due + 850);
+      const auto end = due + kResponseTailEndMs + 1;
+      core.poll(end);
+      const auto snapshot = core.snapshot(end);
+      if (attempt == 1) {
+        QC_CHECK_EQ(snapshot.state, CoordinatorState::RecoveryRetryWait);
+        QC_CHECK(snapshot.recovery.due_ms >= due + 510 + kOemRecoveryQuietMs);
+        due = snapshot.recovery.due_ms;
+      } else {
+        QC_CHECK_EQ(snapshot.state, CoordinatorState::Idle);
+        QC_CHECK_EQ(snapshot.logical_query_bursts, 2U);
+        const auto* timer = std::get_if<NoActiveTimerAuthority>(&snapshot.authority.timer);
+        QC_CHECK_EQ(timer && timer->confirmed_off, conflict == 0);
+      }
+    }
+  }
 }
 
 QC_TEST("recovery", "missed initial query quarantines its tail before retry wait") {

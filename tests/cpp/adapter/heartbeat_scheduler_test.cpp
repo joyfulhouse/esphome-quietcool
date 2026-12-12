@@ -62,7 +62,7 @@ class HeartbeatHarness final {
 };
 
 void publish_recent_passive_authority(QuietCoolComponent& component) {
-  constexpr std::uint8_t report[]{0xCB, 0x00, 0x47, 0x39, 0x1F, 0x1F};
+  constexpr std::uint8_t report[]{0xCB, 0x00, 0x47, 0x39, 0x5F, 0x5F};
   component.on_radio_packet(::quietcool::ByteView(report, sizeof(report)));
   host_test::advance_millis(::quietcool::kMinIndependentCandidateGapMs);
   component.on_radio_packet(::quietcool::ByteView(report, sizeof(report)));

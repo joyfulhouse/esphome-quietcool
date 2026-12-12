@@ -176,7 +176,9 @@ replaced by whichever lone fan happened to transmit. Full details are in the
   response-only evidence can publish immediately; command-shaped evidence needs
   a matching independent reply burst in the bounded window. Incomplete or
   conflicting evidence publishes Unknown and arms one bounded recovery-query
-  cycle. Press **Refresh Fan State** for an explicit query-consensus check. A
+  cycle. Allow 11 s of quiet after a wall-switch wake or command before the
+  first query. Two-speed Off can take a second query and a further 2.5 s
+  listening window. Press **Refresh Fan State** for an explicit check. A
   downstream HA automation is a separate explicit command source.
 - **Timers.** The **Fan Timer** select runs the fan for 1 / 2 / 4 / 8 / 12
   hours, or `None` for no timer at all.
@@ -299,8 +301,8 @@ you'll see `no response consensus` in `Command Confirmation Status` instead of
 `confirmed`. A `Refresh Fan State` button sends a non-energizing status query
 on demand and applies the same response-consensus rules as the command loop.
 An active-timer reply reports its programmed duration but not its age, so a
-manual query keeps the timer and safety fan entity unknown rather than
-synthesizing an authoritative countdown. A provisioned unit already sends one
+manual query can confirm the fan state and program but cannot establish a
+countdown. A provisioned unit already sends one
 non-energizing status query shortly after boot (and after the reboot an OTA
 triggers) to re-establish confirmed state; an API reconnect on its own does not
 transmit. Use `Refresh Fan State` if you want an additional resync on demand.

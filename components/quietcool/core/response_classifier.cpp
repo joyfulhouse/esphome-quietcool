@@ -68,9 +68,10 @@ ClassifiedFrame ResponseClassifier::classify(ByteView input, SenderId sender,
   }
   if (std::holds_alternative<PassiveObservationContext>(context)) {
     if (!resolved.report) return InvalidOrIrrelevant{};
-    // The documented handheld constructor always sets bit 7. A clear bit is
-    // therefore response-only evidence; a set bit remains ambiguous because
-    // preserved fan replies include both forms.
+    // IT-RFSWITCH-01 sends marker 00 for SPEED and for retries of marker 10
+    // commands. A retry must not corroborate the original press (#50).
+    if (state->report_capability() == SpeedCapability::Unknown)
+      return ExternalPriorityState{*state};
     return (resolved.report->state.raw_byte() & 0x80U) == 0
                ? ClassifiedFrame(PassiveResponseOnlyCandidate{*resolved.report})
                : ClassifiedFrame(PassiveAmbiguousCandidate{*resolved.report});
@@ -95,6 +96,8 @@ ClassifiedFrame ResponseClassifier::classify(ByteView input, SenderId sender,
   }
   if (position != WindowPosition::Accepting || !resolved.report)
     return InvalidOrIrrelevant{};
+  if (state->report_capability() == SpeedCapability::Unknown)
+    return ExternalPriorityState{*state};
   return LocalResponseCandidate{*resolved.report, active.epoch_identity};
 }
 

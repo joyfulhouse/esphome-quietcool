@@ -106,7 +106,7 @@ QC_TEST("heartbeat_core", "unprovisioned heartbeat requests stay silent") {
 QC_TEST("heartbeat_core",
         "recent confirmed authority suppresses a redundant query") {
   auto core = heartbeat_core();
-  heartbeat_consensus(core, 0x1F, 1000);
+  heartbeat_consensus(core, 0x5F, 1000);
   const auto before = core.snapshot(1060);
   QC_CHECK(std::holds_alternative<ConfirmedStateAuthority>(
       before.authority.state));
@@ -145,13 +145,13 @@ QC_TEST("heartbeat_core",
   auto core = heartbeat_core();
   const auto query = start_heartbeat(core, 1000);
   core.on_tx_complete(query.token, 1100);
-  heartbeat_consensus(core, 0x1F, 1300);
+  heartbeat_consensus(core, 0x5F, 1300);
   const auto snapshot = core.snapshot(1360);
   const auto* confirmed =
       std::get_if<ConfirmedStateAuthority>(&snapshot.authority.state);
   QC_CHECK(confirmed != nullptr);
   QC_CHECK_EQ(confirmed->source, EvidenceSource::HeartbeatQueryConsensus);
-  QC_CHECK_EQ(confirmed->state.raw_byte(), std::uint8_t(0x1F));
+  QC_CHECK_EQ(confirmed->state.raw_byte(), std::uint8_t(0x5F));
   QC_CHECK(!snapshot.transaction.has_value());
   QC_CHECK_EQ(snapshot.logical_command_bursts, 0U);
   QC_CHECK_EQ(snapshot.logical_query_bursts, 1U);
@@ -161,7 +161,7 @@ QC_TEST("heartbeat_core",
 QC_TEST("heartbeat_core",
         "timeout and invalid response preserve confirmed authority") {
   auto core = heartbeat_core();
-  heartbeat_consensus(core, 0x1F, 1000);
+  heartbeat_consensus(core, 0x5F, 1000);
   const auto before = core.snapshot(1060);
   const auto* before_state =
       std::get_if<ConfirmedStateAuthority>(&before.authority.state);
@@ -188,7 +188,7 @@ QC_TEST("heartbeat_core",
 QC_TEST("heartbeat_core",
         "radio recovery miss preserves authority and never energizes") {
   auto core = heartbeat_core();
-  heartbeat_consensus(core, 0x1F, 1000);
+  heartbeat_consensus(core, 0x5F, 1000);
   const auto before = core.snapshot(1060);
   const auto query = start_heartbeat(core, 302000);
   const auto fault = core.on_tx_fault(query.token, 302100);

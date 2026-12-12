@@ -48,16 +48,16 @@ CoreEffects passive_consensus(ConfirmationCore& core, std::uint8_t value,
 }
 
 QC_TEST("passive_observation",
-        "captured response-only burst promotes immediately") {
+        "marker 01 response-only burst promotes immediately") {
   auto core = passive_core();
-  const auto effects = passive_consensus(core, 0x1F, 1000);
+  const auto effects = passive_consensus(core, 0x5F, 1000);
   const auto authority = published(effects);
   QC_CHECK(authority.has_value());
   const auto* confirmed =
       std::get_if<ConfirmedStateAuthority>(&authority->state);
   QC_CHECK(confirmed != nullptr);
   QC_CHECK_EQ(confirmed->source, EvidenceSource::PassiveObservationConsensus);
-  QC_CHECK_EQ(confirmed->state.raw_byte(), std::uint8_t(0x1F));
+  QC_CHECK_EQ(confirmed->state.raw_byte(), std::uint8_t(0x5F));
   const auto snapshot = core.snapshot(1060);
   QC_CHECK_EQ(snapshot.passive_observation_epochs_opened, 0U);
   QC_CHECK_EQ(snapshot.passive_confirmations_promoted, 1U);
@@ -66,19 +66,19 @@ QC_TEST("passive_observation",
   QC_CHECK(!snapshot.transaction.has_value());
 
   // Synthetic protocol-model vectors, not claimed captures.
-  auto malformed = passive_frame(0x1F);
+  auto malformed = passive_frame(0x5F);
   malformed.bytes[5] = 0x9F;
   QC_CHECK(!published(core.on_frame(ByteView(malformed.bytes), 1200)).has_value());
-  auto foreign = passive_frame(0x1F);
+  auto foreign = passive_frame(0x5F);
   foreign.bytes[3] ^= 1U;
   QC_CHECK(!published(core.on_frame(ByteView(foreign.bytes), 1300)).has_value());
-  const auto single = passive_frame(0x1F);
+  const auto single = passive_frame(0x5F);
   QC_CHECK(!published(core.on_frame(ByteView(single.bytes), 1400)).has_value());
 }
 
 QC_TEST("passive_observation",
         "response-only consensus expiry boundary is inclusive") {
-  const auto response = passive_frame(0x1F);
+  const auto response = passive_frame(0x5F);
 
   auto end_minus_one = passive_core();
   end_minus_one.on_frame(ByteView(response.bytes), 1000);
@@ -127,11 +127,11 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "incomplete response-only expiry invalidates known authority") {
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 100);
+  passive_consensus(core, 0x5F, 100);
   QC_CHECK(std::holds_alternative<ConfirmedStateAuthority>(
       core.snapshot(160).authority.state));
 
-  const auto response = passive_frame(0x1F);
+  const auto response = passive_frame(0x5F);
   QC_CHECK(!published(core.on_frame(ByteView(response.bytes), 1000)).has_value());
   const auto effects = core.poll(1000 + kPassiveReplyAcceptEndMs + 1);
   const auto authority = published(effects);
@@ -155,12 +155,12 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "conflicting response-only frames invalidate known authority") {
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 100);
+  passive_consensus(core, 0x5F, 100);
   QC_CHECK(std::holds_alternative<ConfirmedStateAuthority>(
       core.snapshot(160).authority.state));
 
-  const auto first = passive_frame(0x1F);
-  const auto conflicting = passive_frame(0x3F);
+  const auto first = passive_frame(0x5F);
+  const auto conflicting = passive_frame(0x7F);
   QC_CHECK(!published(core.on_frame(ByteView(first.bytes), 1000)).has_value());
   const auto effects = core.on_frame(ByteView(conflicting.bytes), 1060);
   const auto authority = published(effects);
@@ -181,7 +181,7 @@ QC_TEST("passive_observation",
               CoordinatorState::RecoveryQueryPending);
 
   auto no_seed = passive_core();
-  passive_consensus(no_seed, 0x1F, 100);
+  passive_consensus(no_seed, 0x5F, 100);
   no_seed.on_frame(ByteView(first.bytes), 1000);
   no_seed.on_frame(ByteView(conflicting.bytes), 1060);
   const auto expires_ms = no_seed.snapshot(1060).recovery.expires_ms;
@@ -301,7 +301,7 @@ QC_TEST("passive_observation",
   auto core = passive_core();
   passive_consensus(core, 0x5F, 100);
   const auto ambiguous = passive_frame(0xBF);
-  const auto response_only = passive_frame(0x3F);
+  const auto response_only = passive_frame(0x7F);
   core.on_frame(ByteView(ambiguous.bytes), 1000);
   QC_CHECK(!published(core.on_frame(ByteView(response_only.bytes), 1060))
                 .has_value());
@@ -320,7 +320,7 @@ QC_TEST("passive_observation",
         "response expiry preserves newer ambiguous evidence") {
   auto core = passive_core();
   passive_consensus(core, 0x5F, 100);
-  const auto response_only = passive_frame(0x1F);
+  const auto response_only = passive_frame(0x5F);
   const auto ambiguous = passive_frame(0xBF);
   core.on_frame(ByteView(response_only.bytes), 1000);
   core.on_frame(ByteView(ambiguous.bytes), 1060);
@@ -345,8 +345,8 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "expired response publishes while live ambiguous epoch survives") {
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 100);
-  const auto response_only = passive_frame(0x1F);
+  passive_consensus(core, 0x5F, 100);
+  const auto response_only = passive_frame(0x5F);
   core.on_frame(ByteView(response_only.bytes), 1000);
   passive_consensus(core, 0xBF, 1100);
   const auto recovery_before = core.snapshot(1160).recovery;
@@ -371,8 +371,8 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "response recovery due before ambiguity completes progresses") {
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 100);
-  const auto response_only = passive_frame(0x1F);
+  passive_consensus(core, 0x5F, 100);
+  const auto response_only = passive_frame(0x5F);
   const auto ambiguous = passive_frame(0xBF);
   core.on_frame(ByteView(response_only.bytes), 1000);
   core.on_frame(ByteView(ambiguous.bytes), 1060);
@@ -392,8 +392,8 @@ QC_TEST("passive_observation",
   constexpr MonotonicMs kRefreshGapMs = 50;
   static_assert(kRefreshGapMs < kMinIndependentCandidateGapMs);
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 100);
-  const auto response_only = passive_frame(0x1F);
+  passive_consensus(core, 0x5F, 100);
+  const auto response_only = passive_frame(0x5F);
   const auto ambiguous = passive_frame(0xBF);
   core.on_frame(ByteView(response_only.bytes), 1000);
   core.on_frame(ByteView(ambiguous.bytes), 1060);
@@ -431,8 +431,8 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "ambiguity completion before response recovery due cancels recovery") {
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 100);
-  const auto response_only = passive_frame(0x1F);
+  passive_consensus(core, 0x5F, 100);
+  const auto response_only = passive_frame(0x5F);
   const auto ambiguous = passive_frame(0xBF);
   core.on_frame(ByteView(response_only.bytes), 1000);
   core.on_frame(ByteView(ambiguous.bytes), 1060);
@@ -462,8 +462,8 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "response expiry does not retain stale ambiguous evidence") {
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 100);
-  const auto response_only = passive_frame(0x1F);
+  passive_consensus(core, 0x5F, 100);
+  const auto response_only = passive_frame(0x5F);
   const auto ambiguous = passive_frame(0xBF);
   core.on_frame(ByteView(response_only.bytes), 1000);
   core.on_frame(ByteView(ambiguous.bytes), 1060);
@@ -485,7 +485,7 @@ QC_TEST("passive_observation",
   auto core = passive_core();
   passive_consensus(core, 0x5F, 100);
   const auto ambiguous = passive_frame(0xBF);
-  const auto response_only = passive_frame(0x1F);
+  const auto response_only = passive_frame(0x5F);
   core.on_frame(ByteView(ambiguous.bytes), 1000);
   QC_CHECK(!published(core.on_frame(ByteView(response_only.bytes), 1060))
                 .has_value());
@@ -504,7 +504,7 @@ QC_TEST("passive_observation",
         "response-only consensus outranks a pending ambiguous epoch") {
   auto core = passive_core();
   passive_consensus(core, 0xBF, 1000);
-  const auto decisive = passive_frame(0x1F);
+  const auto decisive = passive_frame(0x5F);
   core.on_frame(ByteView(decisive.bytes), 1200);
   const auto effects = core.on_frame(
       ByteView(decisive.bytes), 1200 + kMinIndependentCandidateGapMs);
@@ -514,7 +514,7 @@ QC_TEST("passive_observation",
   const auto* confirmed =
       std::get_if<ConfirmedStateAuthority>(&authority->state);
   QC_CHECK(confirmed != nullptr);
-  QC_CHECK_EQ(confirmed->state.raw_byte(), std::uint8_t(0x1F));
+  QC_CHECK_EQ(confirmed->state.raw_byte(), std::uint8_t(0x5F));
   QC_CHECK_EQ(confirmed->source, EvidenceSource::PassiveObservationConsensus);
   QC_CHECK_EQ(confirmed->independent_candidates, std::uint8_t(2));
   QC_CHECK(!core.snapshot(1260).passive_observation_pending);
@@ -523,9 +523,9 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "incomplete response-only evidence preserves ambiguous recovery") {
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 1000);
+  passive_consensus(core, 0x5F, 1000);
   passive_consensus(core, 0xBF, 2000);
-  const auto response_only = passive_frame(0x1F);
+  const auto response_only = passive_frame(0x5F);
   const auto first = core.on_frame(ByteView(response_only.bytes), 2200);
   QC_CHECK(!published(first).has_value());
 
@@ -549,7 +549,7 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "contradiction abandons while local ownership cancels evidence") {
   auto contradiction = passive_core();
-  passive_consensus(contradiction, 0x1F, 1000);
+  passive_consensus(contradiction, 0x5F, 1000);
   passive_consensus(contradiction, 0xBF, 2000);
   const auto other = passive_frame(0x9F);
   const auto conflict =
@@ -610,7 +610,7 @@ QC_TEST("passive_observation",
   QC_CHECK_EQ(core.snapshot(kResponseTailEndMs + 1).state,
               CoordinatorState::Idle);
 
-  passive_consensus(core, 0x1F, 2700);
+  passive_consensus(core, 0x5F, 2700);
   QC_CHECK(std::holds_alternative<ConfirmedStateAuthority>(
       core.snapshot(2760).authority.state));
   passive_consensus(core, 0xBF, 3000);
@@ -652,7 +652,7 @@ QC_TEST("passive_observation",
   QC_CHECK(!snapshot.recovery.cause.has_value());
 
   auto missed = passive_core();
-  passive_consensus(missed, 0x1F, 1000);
+  passive_consensus(missed, 0x5F, 1000);
   QC_CHECK(std::holds_alternative<ConfirmedStateAuthority>(
       missed.snapshot(1060).authority.state));
   passive_consensus(missed, 0xBF, 2000);
@@ -676,7 +676,7 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "passive expiry processes due recovery in the same poll") {
   auto core = passive_core();
-  passive_consensus(core, 0x1F, 1000);
+  passive_consensus(core, 0x5F, 1000);
   passive_consensus(core, 0xBF, 2000);
   const MonotonicMs recovery_due = 2060 + kOemRecoveryQuietMs;
   const auto effects = core.poll(recovery_due);
@@ -690,7 +690,7 @@ QC_TEST("passive_observation",
 QC_TEST("passive_observation",
         "single ambiguous candidate expires but invalid noise does not") {
   auto ambiguous = passive_core();
-  passive_consensus(ambiguous, 0x1F, 1000);
+  passive_consensus(ambiguous, 0x5F, 1000);
   const auto command_shaped = passive_frame(0xBF);
   ambiguous.on_frame(ByteView(command_shaped.bytes), 2000);
   const auto expiry = ambiguous.poll(2000 + kPassiveReplyAcceptEndMs + 1);
@@ -706,7 +706,7 @@ QC_TEST("passive_observation",
               std::optional<RecoveryCause>(RecoveryCause::OemActivity));
 
   auto malformed = passive_core();
-  passive_consensus(malformed, 0x1F, 1000);
+  passive_consensus(malformed, 0x5F, 1000);
   auto malformed_frame = passive_frame(0xBF);
   malformed_frame.bytes[5] = 0x9F;
   QC_CHECK(!published(malformed.on_frame(ByteView(malformed_frame.bytes), 2000))
@@ -716,7 +716,7 @@ QC_TEST("passive_observation",
       malformed.snapshot(3601).authority.state));
 
   auto foreign = passive_core();
-  passive_consensus(foreign, 0x1F, 1000);
+  passive_consensus(foreign, 0x5F, 1000);
   auto foreign_frame = passive_frame(0xBF);
   foreign_frame.bytes[3] ^= 1U;
   QC_CHECK(!published(foreign.on_frame(ByteView(foreign_frame.bytes), 2000))

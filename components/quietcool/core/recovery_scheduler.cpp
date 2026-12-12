@@ -3,6 +3,7 @@
 namespace quietcool {
 
 void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms) {
+  initial_off_ = false;
   const bool same_cycle =
       cause_ && *cause_ == RecoveryCause::OemActivity &&
       phase_ != RecoveryPhase::Complete && phase_ != RecoveryPhase::Expired &&
@@ -27,6 +28,7 @@ void RecoveryScheduler::arm_from_timer_expiry(MonotonicMs timer_deadline_ms) {
 }
 
 void RecoveryScheduler::cancel() {
+  initial_off_ = false;
   cause_.reset();
   phase_ = RecoveryPhase::Inactive;
   queries_started_ = 0;
@@ -61,6 +63,16 @@ void RecoveryScheduler::note_query_started(MonotonicMs) {
 
 void RecoveryScheduler::note_consensus() {
   if (cause_) phase_ = RecoveryPhase::Complete;
+}
+
+bool RecoveryScheduler::corroborate_off(MonotonicMs now_ms) {
+  if (phase_ == RecoveryPhase::RetryResponse) return initial_off_;
+  if (phase_ == RecoveryPhase::InitialResponse) {
+    initial_off_ = true;
+    due_ms_ = saturating_add(now_ms, kOemRecoveryQuietMs);
+    phase_ = RecoveryPhase::RetryWait;
+  }
+  return false;
 }
 
 void RecoveryScheduler::note_empty_window(MonotonicMs epoch_anchor_ms) {
