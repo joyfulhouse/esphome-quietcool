@@ -185,7 +185,10 @@ struct QueryResponseContext final {
   QueryPurpose purpose; TxReason reason; TxToken token; std::uint32_t epoch_identity;
 };
 struct RetryDelayContext final { MonotonicMs due_ms; };
-struct OemHoldoffContext final { MonotonicMs latest_activity_ms; };
+struct OemHoldoffContext final {
+  MonotonicMs latest_activity_ms;
+  std::optional<std::uint8_t> state_byte{};
+};
 struct RecoveryContext final { RecoveryCause cause; };
 struct ReturnIdle final {};
 struct BeginRetryForTransaction final { TransactionId transaction; };
@@ -330,7 +333,8 @@ class ConfirmationCore final {
                                        bool response_only,
                                        MonotonicMs now_ms);
   CoreEffects refuse(RefusalReason reason) const;
-  CoreEffects assert_oem_priority(MonotonicMs now_ms, bool external_state);
+  CoreEffects assert_oem_priority(MonotonicMs now_ms,
+                                  const ExternalPriorityState* external_state);
   CoreEffects issue_command(MonotonicMs now_ms);
   CoreEffects issue_query(QueryPurpose purpose, TxReason reason, MonotonicMs now_ms);
   CoreEffects apply_consensus(const Consensus& consensus, ActionId action,

@@ -344,6 +344,30 @@ ConfirmationCore listening_for_oem_recovery() {
   return core;
 }
 
+QC_TEST("wall_switch", "an exchange during the last query can recover after the wake burst") {
+  for (const auto gap : {200U, 500U}) {
+    auto core = listening_for_oem_recovery();
+    consensus(core, 0xB0, kOemRecoveryQuietMs + 450);
+    core.poll(kOemRecoveryQuietMs + 2501);
+    const auto retry = core.snapshot(kOemRecoveryQuietMs + 2501).recovery.due_ms;
+    core.poll(retry);
+    const auto query = lease_and_start(core, retry, retry);
+    core.on_tx_complete(query.token, retry + 200);
+    core.on_frame(ByteView(frame(0x66).bytes), retry + 300);
+    core.on_frame(ByteView(frame(0xB0).bytes), retry + 300 + gap);
+    QC_CHECK_EQ(core.snapshot(retry + 300 + gap).recovery.phase, RecoveryPhase::QuietWait);
+    core.on_frame(ByteView(frame(0xBF).bytes), retry + 1300);
+    core.poll(retry + 3300);
+    const auto due = retry + 12300;
+    core.poll(due - 1);
+    QC_CHECK_EQ(core.snapshot(due - 1).state, CoordinatorState::RecoveryQuietWait);
+    core.poll(due);
+    const auto fresh = lease_and_start(core, due, due);
+    QC_CHECK_EQ(fresh.reason, TxReason::RecoveryQueryInitial);
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(core.snapshot(due).authority.state));
+  }
+}
+
 QC_TEST("wall_switch", "partial and late reports restart quiet without renewing the budget") {
   for (const unsigned last : {450U, 610U, 1800U, 2400U}) {
     auto core = listening_for_oem_recovery();

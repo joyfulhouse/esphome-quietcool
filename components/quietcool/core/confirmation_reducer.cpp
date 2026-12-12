@@ -164,11 +164,10 @@ CoreEffects ConfirmationCore::dispatch(ActionId action,
   case ActionId::HandleTailFrame:
     return handle_tail_frame(input.kind, input.now_ms);
   case ActionId::AssertOemPriority:
-    return assert_oem_priority(input.now_ms, false);
   case ActionId::HandleExternalState: {
-    const auto &value = std::get<ExternalPriorityState>(*input.classified);
-    authority_.record_diagnostic(value.state);
-    return assert_oem_priority(input.now_ms, true);
+    const auto* external = std::get_if<ExternalPriorityState>(input.classified);
+    if (external) authority_.record_diagnostic(external->state);
+    return assert_oem_priority(input.now_ms, external);
   }
   case ActionId::HandleRetryDue:
     context_ = CommandPendingContext{input.now_ms};

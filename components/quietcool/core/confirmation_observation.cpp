@@ -186,9 +186,14 @@ CoreEffects ConfirmationCore::handle_passive_candidate(
   return effects;
 }
 
-CoreEffects ConfirmationCore::assert_oem_priority(MonotonicMs now_ms,
-                                                  bool external_state) {
+CoreEffects ConfirmationCore::assert_oem_priority(
+    MonotonicMs now_ms, const ExternalPriorityState* external_state) {
   CoreEffects effects;
+  std::optional<std::uint8_t> byte;
+  if (external_state) byte = external_state->state.raw_byte();
+  const auto* prior = std::get_if<OemHoldoffContext>(&context_);
+  const bool repeat = prior && prior->state_byte == byte &&
+      now_ms < saturating_add(prior->latest_activity_ms, kPassiveInterBurstSilenceMs);
   cancel_passive_observation();
   if (live_tx_)
     effects.add(RevokeTxLease{live_tx_->token});
@@ -205,9 +210,9 @@ CoreEffects ConfirmationCore::assert_oem_priority(MonotonicMs now_ms,
                             ? AuthorityLossReason::ExternalStateTraffic
                             : AuthorityLossReason::ExactOemQuery,
                         now_ms);
-  recovery_.arm_from_oem_activity(now_ms);
+  recovery_.arm_from_oem_activity(now_ms, repeat);
   state_ = CoordinatorState::OemHoldoff;
-  context_ = OemHoldoffContext{now_ms};
+  context_ = OemHoldoffContext{now_ms, byte};
   return effects;
 }
 

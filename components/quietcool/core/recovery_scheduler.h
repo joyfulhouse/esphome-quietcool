@@ -27,7 +27,7 @@ class RecoveryScheduler final {
  public:
   explicit RecoveryScheduler(std::uint32_t jitter_seed = 0)
       : jitter_seed_(jitter_seed) {}
-  void arm_from_oem_activity(MonotonicMs now_ms);
+  void arm_from_oem_activity(MonotonicMs now_ms, bool repeat = false);
   void arm_from_timer_expiry(MonotonicMs timer_deadline_ms);
   void cancel();
   RecoveryDue poll(MonotonicMs now_ms) const;

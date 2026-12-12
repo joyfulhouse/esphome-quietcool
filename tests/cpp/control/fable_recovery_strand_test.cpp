@@ -72,12 +72,6 @@ QC_TEST("fable_strand",
   QC_CHECK_EQ(core.snapshot(due + 404 + kOemHoldoffMs).state,
               CoordinatorState::RecoveryQuietWait);
 
-  auto later_wake = core;
-  later_wake.on_frame(ByteView(oem.bytes), due + 404 + kOemHoldoffMs);
-  const auto fresh = later_wake.snapshot(due + 404 + kOemHoldoffMs).recovery;
-  QC_CHECK_EQ(fresh.queries_started, 0U);
-  QC_CHECK_EQ(fresh.phase, RecoveryPhase::QuietWait);
-
   core.poll(expires + 1);                           // past 30s: must expire
   const auto snapshot = core.snapshot(expires + 1);
   QC_CHECK_EQ(snapshot.state, CoordinatorState::Idle);

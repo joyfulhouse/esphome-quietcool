@@ -2,14 +2,13 @@
 
 namespace quietcool {
 
-void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms) {
+void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms, bool repeat) {
   initial_report_.reset();
   // Interrupting the last query marks it Complete. The next frame of
   // that same wake must not buy another pair of queries.
-  const bool same_holdoff = now_ms < saturating_add(anchor_ms_, kOemHoldoffMs);
   const bool same_cycle =
       cause_ && *cause_ == RecoveryCause::OemActivity &&
-      (phase_ != RecoveryPhase::Complete || same_holdoff) &&
+      (phase_ != RecoveryPhase::Complete || repeat) &&
       phase_ != RecoveryPhase::Expired &&
       now_ms <= expires_ms_;
   cause_ = RecoveryCause::OemActivity;

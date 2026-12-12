@@ -281,8 +281,10 @@ independent airflow/motor sensor.
 The IT-RFSWITCH-01 wakes with `66 66` and may send its command 4–7 s later
 (#40, #49, #50). The C++ controller waits 11 s after OEM activity before
 automatic recovery. Its two-query budget and 30 s expiry remain bounded.
-If a wake interrupts the last query, repeats within the two-second OEM
-holdoff extend the holdoff without starting another recovery cycle.
+If a wake interrupts the last query, identical repeats less than 300 ms
+apart extend the holdoff without starting another cycle. A distinct frame
+(including the response to that wake) can start fresh recovery even inside
+the two-second holdoff.
 A command-shaped report during OEM recovery could be a lost switch press, not
 a reply. Unless the consensus has corroborated fan-only capability bits,
 require matching state consensus in both query windows, separated by another
