@@ -8,8 +8,29 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.3-rc.2] - 2026-12-14
+
+This preview includes the timer change from rc.1. Field confirmation for
+the timer and wall switch is still pending. The stable Builder pin stays
+at v0.3.2.
+
+### Added
+
+- An experimental Heltec V3 bring-up configuration, guide and report
+  template for SX1262 boards, contributed by @huntermccallum (#49, #51).
+  The V3.2 report covers one setup on earlier firmware.
+
 ### Fixed
 
+- Recovery now waits for 11 seconds of quiet after OEM activity to give
+  delayed wall-switch presses room. Partial or conflicting evidence can
+  leave the fan state unknown. A late running report can invalidate
+  pending Off evidence, and duplicate wake frames no longer refill a
+  spent recovery cycle (#40, #50, #54, #56). RF delivery remains unverified.
+- Forgetting a fan or learning a different sender clears the remembered
+  speed along with the speed capability (#32, #55).
+- A matching heartbeat reply preserves the original local timer countdown
+  and expiry. Remote activity still invalidates it (#41, #52).
 - The full-OLED config (`quietcool-cpp-lora32.yaml`) could not be used from
   the ESPHome Device Builder: its font and fan bitmaps resolve through
   `${assets_root}` (default `"."`, the Builder's own config directory), and a
@@ -20,7 +41,15 @@ and this project adheres to
   users point `assets_root` at the release's raw-GitHub URL. INSTALL.md §1 and
   the config's header now document this, and a test checks that every display
   asset is referenced through `${assets_root}` so the one override covers all
-  of them.
+  of them (#45).
+
+### Upgrade and rollback
+
+For an opt-in test, use `v0.3.3-rc.2` consistently for the external component,
+configuration and remote assets, then clean the build files and rebuild.
+Return all references to `v0.3.2` and rebuild to roll back. That version
+lacks the timer and recovery changes above. Keep the previous configuration
+and build available. No hardware retest is needed in unsuitable conditions.
 
 ## [0.3.2] - 2026-12-09
 
@@ -135,7 +164,8 @@ and this project adheres to
   reference configuration with OLED status display.
 - Replaces the legacy YAML-only build (retained under `legacy/`).
 
-[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.2...HEAD
+[0.3.3-rc.2]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.2...v0.3.3-rc.2
 [0.3.2]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.2.0...v0.3.0
