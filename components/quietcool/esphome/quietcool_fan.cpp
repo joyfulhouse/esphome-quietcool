@@ -118,18 +118,20 @@ void QuietCoolFan::publish_authority(
              "Listed speed band narrowed %d -> %d; it re-widens only once no "
              "API client is connected (or on reboot)",
              listed, bands_.entity());
-  // Fan Speed Band (#46): change-gated by the controller, so this per-snapshot
-  // call publishes only when the capability or the listed count changes.
-  controller_->publish_speed_band(bands_.capability(), bands_.entity());
   const auto confirmed = publication_gate_.next(authority);
-  if (!confirmed) return;
-
-  const auto feedback =
-      authority_to_feedback(confirmed->state, bands_.entity());
-  published_state_ = confirmed->state;
-  if (feedback.speed) speed = *feedback.speed;
-  state = feedback.on;
-  publish_state();
+  if (confirmed) {
+    const auto feedback =
+        authority_to_feedback(confirmed->state, bands_.entity());
+    published_state_ = confirmed->state;
+    if (feedback.speed) speed = *feedback.speed;
+    state = feedback.on;
+    publish_state();
+  }
+  // Fan Speed Band (#46), after the entity's own publication so it is never
+  // ahead of the fan state. Change-gated by the controller, so this
+  // per-snapshot call publishes only when the capability or the listed count
+  // changes.
+  controller_->publish_speed_band(bands_.capability(), bands_.entity());
 }
 
 }  // namespace esphome::quietcool

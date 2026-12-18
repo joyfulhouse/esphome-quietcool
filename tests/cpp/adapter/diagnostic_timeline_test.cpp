@@ -235,6 +235,30 @@ QC_TEST("timeline", "a burst refused before any frame is not recorded as a trans
   QC_CHECK(!contains(timeline.state(), "tx boot!"));
 }
 
+// #61/#62: a burst revoked while frame 1 waits out BUSY never went on air, so
+// the timeline must not record it — not then, and not against a later burst.
+QC_TEST("timeline", "a burst revoked during a busy wait is not recorded") {
+  ScopedPreferences preferences;
+  ::quietcool::test::FakeRadio radio;
+  radio.push_result(::quietcool::RadioSendResult::Busy);
+  QuietCoolComponent component(&radio, kSenderSeed, kPreferenceKey,
+                               kJitterSeed);
+  text_sensor::TextSensor timeline;
+  component.set_event_timeline_sensor(&timeline);
+  host_test::set_millis(0);
+  component.setup();
+  for (std::size_t pass = 0; pass < 20 && radio.packets().empty(); ++pass)
+    loop_for(component, 1, 1);
+  QC_CHECK_EQ(radio.packets().size(), 1U);  // the refused offer
+  feed(component, 0x66, 0x66);  // the held OEM query; the core revokes
+  QC_CHECK_EQ(component.snapshot().state,
+              ::quietcool::CoordinatorState::OemHoldoff);
+  loop_for(component, 20);
+  QC_CHECK_EQ(radio.packets().size(), 1U);
+  QC_CHECK(!contains(timeline.state(), "tx boot"));
+  QC_CHECK(contains(timeline.state(), "wake"));
+}
+
 QC_TEST("speed_band", "publishes through the component only on change") {
   ScopedPreferences preferences;
   ::quietcool::test::FakeRadio radio;
