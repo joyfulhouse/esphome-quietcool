@@ -17,10 +17,13 @@ and this project adheres to
   discarded by the reset. Each frame may wait at most one inter-frame gap
   (45 ms) past its due time; if the radio is still busy, the existing
   bounded radio recovery runs as before. Frames that went out are never
-  repeated, and on-air frames stay at least 45 ms apart. The log shows
-  `TX burst sent after N busy refusal(s)` when this happens. Offline host
-  tests only; not measured on hardware. ESPHome 2026.11 and earlier never
-  report busy and are unaffected.
+  repeated, and on-air frames stay at least 45 ms apart. If the waiting
+  packet is the OEM remote's, the controller yields to it as before and the
+  unsent burst is dropped rather than sent behind it. The log shows
+  `TX burst sent after N busy refusal(s)` when a burst went out after
+  waiting; ESPHome's own `Packet send failed` WARN line still appears for
+  each refusal. Offline host tests only; not measured on hardware. ESPHome
+  2026.11 and earlier never report busy and are unaffected.
 
 ## [0.3.3-rc.3] - 2026-12-17
 

@@ -384,11 +384,13 @@ void QuietCoolComponent::apply_effect(
   }
   if (const auto* revoke = std::get_if<::quietcool::RevokeTxLease>(&effect)) {
     // Clear the latch only when the revocation actually TOOK (round 3, all
-    // three engines): revoke_if_unstarted is a no-op once frame 1 is on the
+    // three engines): revoke_if_unstarted is a no-op once a frame is on the
     // air — the burst then runs to completion and genuinely transmits, and
     // clearing here would make TX Count advance while Last TX Command still
-    // showed the previous byte. An unstarted revoked lease produces no burst
-    // event at all, so this is that case's only clearing site (round 2).
+    // showed the previous byte. A revoked burst with nothing on air — an
+    // unstarted lease, or frame 1 still waiting out a BUSY refusal (#61, #62
+    // review) — produces no further burst event, so this is that case's only
+    // clearing site (round 2).
     if (burst_.revoke_if_unstarted(revoke->token) &&
         pending_tx_command_.has_value() &&
         pending_tx_command_->token == revoke->token)

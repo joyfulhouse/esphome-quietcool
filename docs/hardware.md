@@ -91,7 +91,14 @@ a later iteration, still one offer per call, until one `kInterFrameGapMs` past
 the time the frame was due; a refusal after that is a fault and goes through
 the bounded radio recovery. A burst therefore stretches by at most
 3 × 45 ms, and the gap after each frame is measured from when it actually
-went out.
+went out. If the held packet turns out to be OEM traffic, the core yields and
+revokes the burst; a burst whose frame 1 is still waiting has nothing on air
+and is dropped, never sent behind the OEM exchange. The release is not always
+on the next loop: an SX126x whose held-packet read fails retries only after
+200 ms (`RECEIVE_RETRY_INTERVAL_MS` upstream), so that case runs past the
+allowance and ends in the bounded radio recovery. ESPHome still logs
+`Packet send failed: ...` at WARN for each refusal, including ones this
+component then sends successfully.
 
 **For maintainers:** any change that issues *two* synchronous transmits in one
 loop iteration, or lowers the watchdog below the transmit timeout, erases the

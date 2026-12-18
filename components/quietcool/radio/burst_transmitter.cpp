@@ -36,8 +36,20 @@ std::optional<BurstEvent> BurstTransmitter::poll(MonotonicMs now_ms) {
   return std::nullopt;
 }
 
+// "Unstarted" means nothing on air. Normally that is only Accepted: the
+// component sends frame 1 in the same loop pass that emits BurstStarted.
+// A BUSY refusal of frame 1 (issue #61) leaves SendingFrame1 with no frame on
+// air across loop passes, and the packet the radio was holding is delivered
+// in that window. If it is OEM traffic the core yields and revokes; the burst
+// must then not go out behind it (#62 review). busy_deferrals_ > 0 keeps the
+// transient post-BurstStarted state of an ordinary burst non-revocable, as
+// before.
 bool BurstTransmitter::revoke_if_unstarted(TxToken token) {
-  if (phase_ != BurstPhase::Accepted || !request_ || request_->token != token)
+  const bool nothing_on_air =
+      phase_ == BurstPhase::Accepted ||
+      (phase_ == BurstPhase::SendingFrame1 && frames_sent_ == 0 &&
+       busy_deferrals_ > 0);
+  if (!nothing_on_air || !request_ || request_->token != token)
     return false;
   clear();
   return true;
