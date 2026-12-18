@@ -22,6 +22,9 @@ struct BurstSnapshot final {
   std::optional<TxToken> token;
   std::uint8_t frames_sent;
   std::optional<MonotonicMs> next_frame_ms;
+  // Sends of this burst the radio refused as Busy and that were offered again
+  // (issue #61). Zero on ESPHome before 2026.12, which never refuses as Busy.
+  std::uint8_t busy_deferrals;
 };
 
 class BurstTransmitter final {

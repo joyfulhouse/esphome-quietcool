@@ -42,7 +42,7 @@ bool BurstTransmitter::revoke_if_unstarted(TxToken token) {
 BurstSnapshot BurstTransmitter::snapshot() const {
   return {phase_, request_ ? std::optional<TxToken>(request_->token)
                            : std::nullopt,
-          frames_sent_, next_frame_ms_};
+          frames_sent_, next_frame_ms_, 0};
 }
 
 // INVARIANT: at most one synchronous transmit per loop iteration.

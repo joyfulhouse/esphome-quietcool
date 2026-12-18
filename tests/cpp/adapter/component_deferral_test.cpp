@@ -249,6 +249,29 @@ QC_TEST("adapter", "boot transmits only the query, never a state command") {
       QC_CHECK_EQ(packet.bytes[index], std::uint8_t(0x66));
 }
 
+// Issue #61, through the real component loop: a send refused BUSY (ESPHome
+// 2026.12 holding a received packet) is offered again on the next pass. The
+// boot query still goes out as one complete burst, the radio is never reset,
+// and the core never enters RadioRecovery.
+QC_TEST("adapter", "busy send is retried on a later pass without radio recovery") {
+  ScopedPreferences preferences;
+  Harness harness;
+  harness.radio().push_result(RadioSendResult::Busy);
+  harness.radio().push_result(RadioSendResult::Busy);
+  harness.setup();
+  bool entered_recovery = false;
+  for (std::size_t pass = 0; pass < 40; ++pass) {
+    harness.advance_and_loop(10);
+    if (harness.state() == CoordinatorState::RadioRecovery)
+      entered_recovery = true;
+  }
+  QC_CHECK(!entered_recovery);
+  QC_CHECK_EQ(harness.radio().recovery_count(), 0U);
+  QC_CHECK_EQ(harness.component().tx_count(), 1U);
+  // Two refused offers plus the three frames of one burst.
+  QC_CHECK_EQ(harness.radio().packets().size(), 5U);
+}
+
 // M2 (issue #9): a fault sensor whose publish_state re-enters the component,
 // used to prove the degraded_ latch is set before any degradation publication.
 class ReentrantFaultSensor final : public binary_sensor::BinarySensor {
