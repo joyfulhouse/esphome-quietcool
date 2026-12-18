@@ -84,6 +84,15 @@ call, and `poll()` calls `send_next` at most once per iteration — a three-fram
 burst is spread across iterations, each subsequent frame gated behind
 `kInterFrameGapMs`.
 
+On ESPHome 2026.12 the driver can refuse a send immediately with `BUSY`
+while it still holds a received packet for its own next loop (#61). A refusal
+does not transmit or block. `BurstTransmitter` offers the same frame again on
+a later iteration, still one offer per call, until one `kInterFrameGapMs` past
+the time the frame was due; a refusal after that is a fault and goes through
+the bounded radio recovery. A burst therefore stretches by at most
+3 × 45 ms, and the gap after each frame is measured from when it actually
+went out.
+
 **For maintainers:** any change that issues *two* synchronous transmits in one
 loop iteration, or lowers the watchdog below the transmit timeout, erases the
 margin and converts the stall into a **panic reboot**. Do neither in this layer.

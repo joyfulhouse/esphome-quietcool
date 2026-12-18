@@ -44,6 +44,11 @@ class BurstTransmitter final {
   BurstPhase phase_{BurstPhase::Idle};
   std::uint8_t frames_sent_{0};
   std::optional<MonotonicMs> next_frame_ms_;
+  // When frame 1 became due: the poll that emitted BurstStarted, which is
+  // also the core's burst-watchdog anchor. Frames 2 and 3 are due at
+  // next_frame_ms_.
+  MonotonicMs started_ms_{0};
+  std::uint8_t busy_deferrals_{0};
 };
 
 }  // namespace quietcool

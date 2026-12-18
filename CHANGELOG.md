@@ -8,6 +8,20 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- On ESPHome 2026.12, a send the radio refuses because a received packet is
+  still waiting (`Packet send failed: ... busy` in the log) no longer resets
+  the radio (#61). The same frame is offered again on a later loop, once the
+  radio has delivered that packet, so the packet is kept instead of being
+  discarded by the reset. Each frame may wait at most one inter-frame gap
+  (45 ms) past its due time; if the radio is still busy, the existing
+  bounded radio recovery runs as before. Frames that went out are never
+  repeated, and on-air frames stay at least 45 ms apart. The log shows
+  `TX burst sent after N busy refusal(s)` when this happens. Offline host
+  tests only; not measured on hardware. ESPHome 2026.11 and earlier never
+  report busy and are unaffected.
+
 ## [0.3.3-rc.3] - 2026-12-17
 
 This preview fixes builds on ESPHome 2026.12. It carries the timer and
