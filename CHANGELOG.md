@@ -10,12 +10,14 @@ and this project adheres to
 
 ### Fixed
 
-- Builds failed on ESPHome 2026.12.1 with `'play' marked 'override', but
-  does not override` in `quietcool/esphome/automation.h`. ESPHome 2026.12
-  passes the received packet to `on_packet` as `esphome::ByteView` instead
-  of `std::vector<uint8_t>`. `quietcool.on_packet` now accepts either, so
-  the same configuration builds on ESPHome 2026.7 through 2026.12. No
-  change to radio or control behaviour.
+- Builds failed on ESPHome 2026.12 (first seen on 2026.12.1). ESPHome
+  2026.12 passes the received packet to `on_packet` as `esphome::ByteView`
+  instead of `std::vector<uint8_t>`, which broke `quietcool.on_packet`
+  (`'play' marked 'override', but does not override`). It also renamed the
+  SX127x/SX126x transmit result codes (`NONE` is now `SX127X_ERROR_NONE`),
+  which broke the radio adapters. Both now build on ESPHome 2026.7 through
+  2026.12 from the same configuration. Radio and control behaviour are
+  unchanged.
 
 ## [0.3.3-rc.2] - 2026-12-14
 
