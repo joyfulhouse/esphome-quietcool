@@ -8,6 +8,15 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- Builds failed on ESPHome 2026.12.1 with `'play' marked 'override', but
+  does not override` in `quietcool/esphome/automation.h`. ESPHome 2026.12
+  passes the received packet to `on_packet` as `esphome::ByteView` instead
+  of `std::vector<uint8_t>`. `quietcool.on_packet` now accepts either, so
+  the same configuration builds on ESPHome 2026.7 through 2026.12. No
+  change to radio or control behaviour.
+
 ## [0.3.3-rc.2] - 2026-12-14
 
 This preview includes the timer change from rc.1. Field confirmation for
