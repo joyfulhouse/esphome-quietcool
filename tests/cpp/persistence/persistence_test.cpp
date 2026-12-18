@@ -379,6 +379,112 @@ QC_TEST("persistence", "off retry is re-aimed after an echo reintroduces Medium"
   QC_CHECK_EQ(retry->payload.bytes[4], 0xB0);  // re-aimed back in-band
 }
 
+// Issue #33: the echo guard used to key on the transaction's CURRENT outbound
+// byte. decide_off can re-aim a live OFF transaction (B0 -> A0 below), after
+// which a delayed copy of the byte sent BEFORE the re-aim no longer matched
+// and was ranked as unambiguous capability evidence. Two such copies carry
+// marker bits 10 and would have overwritten a stored Three with Two. Since
+// #47/#48 every marker-10 frame is CommandShaped regardless of the outbound
+// byte, and CommandShaped may only fill an EMPTY band. This pins that: the
+// stale pre-re-aim byte still confirms Off but cannot touch a known band.
+QC_TEST("persistence", "stale pre-re-aim off byte cannot lower a stored capability") {
+  ConfirmationCore core(CoreConfig{59});
+  RestorableState restored;
+  restored.sender = persistence_sender();
+  restored.speed_capability = SpeedCapability::Three;
+  core.restore(restored, 0);
+
+  core.request_state(FanState::command(Speed::High, Duration::Off), 0);
+  const auto first = persistence_tx(core.poll(0));
+  QC_CHECK(first.has_value());
+  QC_CHECK_EQ(first->payload.bytes[4], 0xB0);  // byte A: HIGH|Off
+  core.on_tx_started(first->token, 0);
+  core.on_tx_complete(first->token, 400);
+
+  // ON-Medium consensus: decide_off retries and re-aims to Medium|Off.
+  const auto medium = report_frame(0xAF);
+  core.on_frame(ByteView(medium.bytes), 1300);
+  core.on_frame(ByteView(medium.bytes), 1300 + kMinIndependentCandidateGapMs);
+
+  core.poll(400 + kResponseTailEndMs + 1);
+  const MonotonicMs retry_ms = 400 + kResponseTailEndMs + 2;
+  const auto retry = persistence_tx(core.poll(retry_ms));
+  QC_CHECK(retry.has_value());
+  QC_CHECK_EQ(retry->attempt.value().value(), 2U);
+  // The live transaction really did change bytes; otherwise this test would
+  // only exercise the plain own-echo case.
+  QC_CHECK_EQ(retry->payload.bytes[4], 0xA0);  // byte B: MEDIUM|Off
+  core.on_tx_started(retry->token, retry_ms);
+  const MonotonicMs complete_ms = retry_ms + 400;
+  core.on_tx_complete(retry->token, complete_ms);
+
+  // Two independently spaced late copies of byte A inside attempt 2's window.
+  const auto stale = report_frame(0xB0);
+  CoreEffects effects;
+  std::size_t saves = 0;
+  effects = core.on_frame(ByteView(stale.bytes), complete_ms + 898);
+  saves += persistence_count(effects, PersistenceKind::SaveSpeedCapability);
+  effects = core.on_frame(ByteView(stale.bytes),
+                          complete_ms + 898 + kMinIndependentCandidateGapMs);
+  saves += persistence_count(effects, PersistenceKind::SaveSpeedCapability);
+
+  const auto snapshot = core.snapshot(complete_ms + 1000);
+  QC_CHECK_EQ(saves, 0U);
+  QC_CHECK_EQ(snapshot.authority.speed_capability.value(),
+              SpeedCapability::Three);
+  // Off is still the desired state, so the stale Off confirms it.
+  QC_CHECK_EQ(snapshot.last_transaction_outcome.value(),
+              TransactionOutcome::Confirmed);
+}
+
+// The other half of #33's acceptance: the guard must not be "solved" by
+// discarding the pre-re-aim byte. A genuine 2-speed fan's OFF-at-High reply is
+// byte-identical to it, so with an EMPTY band the same sequence must still be
+// able to teach Two (the first-learn ambiguity #33 leaves open; only a
+// field-validated echo timing window could separate the two).
+QC_TEST("persistence", "pre-re-aim off byte still teaches an empty band") {
+  auto core = restored_core();
+  QC_CHECK(!core.snapshot(0).authority.speed_capability.has_value());
+
+  core.request_state(FanState::command(Speed::High, Duration::Off), 0);
+  const auto first = persistence_tx(core.poll(0));
+  QC_CHECK(first.has_value());
+  QC_CHECK_EQ(first->payload.bytes[4], 0xB0);
+  core.on_tx_started(first->token, 0);
+  core.on_tx_complete(first->token, 400);
+
+  const auto medium = report_frame(0xAF);
+  core.on_frame(ByteView(medium.bytes), 1300);
+  core.on_frame(ByteView(medium.bytes), 1300 + kMinIndependentCandidateGapMs);
+
+  core.poll(400 + kResponseTailEndMs + 1);
+  const MonotonicMs retry_ms = 400 + kResponseTailEndMs + 2;
+  const auto retry = persistence_tx(core.poll(retry_ms));
+  QC_CHECK(retry.has_value());
+  QC_CHECK_EQ(retry->attempt.value().value(), 2U);
+  QC_CHECK(retry->payload.bytes[4] != 0xB0);  // the transaction moved off A
+  core.on_tx_started(retry->token, retry_ms);
+  const MonotonicMs complete_ms = retry_ms + 400;
+  core.on_tx_complete(retry->token, complete_ms);
+
+  const auto reply = report_frame(0xB0);
+  CoreEffects effects;
+  std::size_t saves = 0;
+  effects = core.on_frame(ByteView(reply.bytes), complete_ms + 898);
+  saves += persistence_count(effects, PersistenceKind::SaveSpeedCapability);
+  effects = core.on_frame(ByteView(reply.bytes),
+                          complete_ms + 898 + kMinIndependentCandidateGapMs);
+  saves += persistence_count(effects, PersistenceKind::SaveSpeedCapability);
+
+  const auto snapshot = core.snapshot(complete_ms + 1000);
+  QC_CHECK_EQ(snapshot.last_transaction_outcome.value(),
+              TransactionOutcome::Confirmed);
+  QC_CHECK_EQ(saves, 1U);
+  QC_CHECK(snapshot.authority.speed_capability.has_value());
+  QC_CHECK_EQ(snapshot.authority.speed_capability.value(),
+              SpeedCapability::Two);
+}
+
 // Issue #31: Forget destroys the fan BINDING, so the RAM sticky goes with the
 // NVS record — the old fan's capability must not re-aim a later fan's commands.
 QC_TEST("persistence", "forget clears the sticky capability in RAM") {
