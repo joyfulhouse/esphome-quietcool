@@ -9,9 +9,9 @@ part of a firmware build.
 
 The logic under test is real: `ConfirmationCore`, `BurstTransmitter`,
 `CoreEffectDrain` and `CoreCallbackQueue` are the production classes, already
-host-compiled by the rest of the suite. Only ESPHome's entity, logging,
-preferences and timing surface is stubbed, and none of that surface carries
-coordinator logic.
+host-compiled by the rest of the suite. Only ESPHome's entity, automation
+action, logging, preferences and timing surface is stubbed, and none of that
+surface carries coordinator logic.
 
 A stub that drifts from real ESPHome cannot hide a defect, because the real
 adapter is still compiled against real ESPHome by the `esphome compile` jobs in
