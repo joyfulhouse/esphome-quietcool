@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.3-rc.3] - 2026-12-17
+
+This preview fixes builds on ESPHome 2026.12. It carries the timer and
+wall-switch changes from rc.1 and rc.2, and their field confirmation is
+still pending. The stable Builder pin stays at v0.3.2, which builds only
+on ESPHome 2026.11.x or earlier.
+
 ### Fixed
 
 - Builds failed on ESPHome 2026.12 (first seen on 2026.12.1). ESPHome
@@ -23,6 +30,16 @@ and this project adheres to
   existing bounded radio-recovery path: the radio is reconfigured and the
   query or command is retried, or the state goes Unknown. It does not
   silently drop the command, and nothing has been measured on hardware yet.
+
+### Upgrade and rollback
+
+On ESPHome 2026.12, v0.3.2 and v0.3.3-rc.2 do not build. Either pin
+`v0.3.3-rc.3` for the external component and the remote assets, or keep
+v0.3.2 and stay on ESPHome 2026.11.x. To test, change every reference to
+`v0.3.3-rc.3`, clean the build files and rebuild. To roll back to v0.3.2,
+return every reference to `v0.3.2` and build with ESPHome 2026.11.x or
+earlier. That version lacks the timer, recovery and 2026.12 changes. Keep
+the previous configuration and build available.
 
 ## [0.3.3-rc.2] - 2026-12-14
 
