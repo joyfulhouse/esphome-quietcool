@@ -16,8 +16,13 @@ and this project adheres to
   (`'play' marked 'override', but does not override`). It also renamed the
   SX127x/SX126x transmit result codes (`NONE` is now `SX127X_ERROR_NONE`),
   which broke the radio adapters. Both now build on ESPHome 2026.7 through
-  2026.12 from the same configuration. Radio and control behaviour are
-  unchanged.
+  2026.12 from the same configuration, with no change on 2026.11 and
+  earlier. On 2026.12, ESPHome itself refuses a send while a received
+  packet is still waiting to be delivered (`Packet send failed` in the
+  log). Earlier versions overwrote that packet. Such a refusal takes the
+  existing bounded radio-recovery path: the radio is reconfigured and the
+  query or command is retried, or the state goes Unknown. It does not
+  silently drop the command, and nothing has been measured on hardware yet.
 
 ## [0.3.3-rc.2] - 2026-12-14
 

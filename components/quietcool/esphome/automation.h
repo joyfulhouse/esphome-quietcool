@@ -4,10 +4,6 @@
 
 #include "esphome/core/automation.h"
 
-#include <type_traits>
-#include <utility>
-#include <vector>
-
 namespace esphome::quietcool {
 
 // Codegen instantiates this action with the radio packet trigger's own
