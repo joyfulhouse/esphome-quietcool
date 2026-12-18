@@ -55,9 +55,10 @@ other ESPHome external component, from your existing ESPHome Device Builder
 
    **ESPHome 2026.12 or later:** `v0.3.2`, `v0.3.3-rc.2` and every earlier
    tag fail to compile (`'play' marked 'override', but does not override`,
-   or `'NONE' is not a member of 'esphome::sx127x::SX127xError'`). Either
-   stay on ESPHome 2026.11.x, or use the `v0.3.3-rc.3` preview, which
-   builds on ESPHome 2026.7 through 2026.12. See the [CHANGELOG](CHANGELOG.md).
+   or `'NONE' is not a member of 'esphome::sx127x::SX127xError'`, or the
+   same for `esphome::sx126x::SX126xError`). Either stay on ESPHome
+   2026.11.x, or use the `v0.3.3-rc.3` preview, which builds on ESPHome
+   2026.7 through 2026.12. See the [CHANGELOG](CHANGELOG.md).
 
    Keep the example's `esp32:` block exactly: **esp-idf with
    `loop_task_stack_size: 16384` is REQUIRED** — codegen rejects anything less,

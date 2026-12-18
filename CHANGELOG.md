@@ -197,7 +197,8 @@ and build available. No hardware retest is needed in unsuitable conditions.
   reference configuration with OLED status display.
 - Replaces the legacy YAML-only build (retained under `legacy/`).
 
-[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.2...HEAD
+[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.3...HEAD
+[0.3.3-rc.3]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.2...v0.3.3-rc.3
 [0.3.3-rc.2]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.2...v0.3.3-rc.2
 [0.3.2]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.0...v0.3.1
