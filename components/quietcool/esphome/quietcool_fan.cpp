@@ -40,6 +40,8 @@ void QuietCoolFan::loop() {
   if (!bands_.relist()) return;
   ESP_LOGI(TAG, "Listed speed band re-derived with no API client connected: %d -> %d",
            before, bands_.entity());
+  if (controller_ != nullptr)
+    controller_->publish_speed_band(bands_.capability(), bands_.entity());
   // The level was published inside the old band; re-derive it against the new
   // one so the first state a reconnecting client reads is inside its listing.
   if (!published_state_) return;
@@ -117,14 +119,19 @@ void QuietCoolFan::publish_authority(
              "API client is connected (or on reboot)",
              listed, bands_.entity());
   const auto confirmed = publication_gate_.next(authority);
-  if (!confirmed) return;
-
-  const auto feedback =
-      authority_to_feedback(confirmed->state, bands_.entity());
-  published_state_ = confirmed->state;
-  if (feedback.speed) speed = *feedback.speed;
-  state = feedback.on;
-  publish_state();
+  if (confirmed) {
+    const auto feedback =
+        authority_to_feedback(confirmed->state, bands_.entity());
+    published_state_ = confirmed->state;
+    if (feedback.speed) speed = *feedback.speed;
+    state = feedback.on;
+    publish_state();
+  }
+  // Fan Speed Band (#46), after the entity's own publication so it is never
+  // ahead of the fan state. Change-gated by the controller, so this
+  // per-snapshot call publishes only when the capability or the listed count
+  // changes.
+  controller_->publish_speed_band(bands_.capability(), bands_.entity());
 }
 
 }  // namespace esphome::quietcool

@@ -11,6 +11,8 @@ namespace esphome::quietcool {
 namespace {
 
 constexpr char kTag[] = "quietcool";
+// Opt-in event timeline lines (issues #40, #50); filter the log on this tag.
+constexpr char kTimelineTag[] = "quietcool.timeline";
 
 }  // namespace
 
@@ -207,6 +209,23 @@ void QuietCoolComponent::on_radio_packet(::quietcool::ByteView packet) {
       // decode_strict's first check).
       const bool carries_state =
           !std::holds_alternative<::quietcool::ExactQuery>(decoded.value());
+      if (event_timeline_sensor_ != nullptr) {
+        // Classified against the core's state BEFORE this frame, which is
+        // when it arrived; noted now, published after the core has run.
+        if (!carries_state) {
+          timeline_.note_wake(now_ms);
+        } else {
+          const auto state = core_.snapshot(now_ms).state;
+          const bool in_local_window =
+              state == ::quietcool::CoordinatorState::PostCommandListening ||
+              state == ::quietcool::CoordinatorState::FallbackResponseListening ||
+              state == ::quietcool::CoordinatorState::BootResponseListening ||
+              state == ::quietcool::CoordinatorState::ManualResponseListening ||
+              state == ::quietcool::CoordinatorState::RecoveryResponseListening;
+          timeline_.note_heard_state(now_ms, packet[4], in_local_window);
+        }
+        pending_timeline_publish_ = true;
+      }
       if (carries_state && published_rx_frame_byte_ != packet[4]) {
         published_rx_frame_byte_ = packet[4];
         pending_rx_frame_publish_ = packet[4];
@@ -225,6 +244,10 @@ void QuietCoolComponent::on_radio_packet(::quietcool::ByteView packet) {
   // e.g. a timer selected from an on_value automation racing the very
   // OEM-priority handling this frame is about to trigger.
   apply_effects(core_.on_frame(packet, now_ms), now_ms);
+  if (pending_timeline_publish_) {
+    pending_timeline_publish_ = false;
+    publish_timeline();
+  }
   if (pending_rx_frame_publish_) {
     if (last_rx_frame_sensor_ != nullptr)
       last_rx_frame_sensor_->publish_state(
@@ -371,6 +394,10 @@ void QuietCoolComponent::apply_effect(
     // radio fault could still prevent, so the diagnostic could name a byte
     // that never went on air while TX Count stayed flat (round 1, codex).
     if (accept_result == ::quietcool::TxAcceptResult::Accepted &&
+        event_timeline_sensor_ != nullptr)
+      timeline_tx_ = TimelineTx{request->request.token, request->request.reason,
+                                request->request.payload.bytes[4]};
+    if (accept_result == ::quietcool::TxAcceptResult::Accepted &&
         request->request.reason == ::quietcool::TxReason::TransactionCommand) {
       pending_tx_command_ =
           PendingTxCommand{request->request.token, request->request.payload.bytes[4]};
@@ -391,10 +418,14 @@ void QuietCoolComponent::apply_effect(
     // unstarted lease, or frame 1 still waiting out a BUSY refusal (#61, #62
     // review) — produces no further burst event, so this is that case's only
     // clearing site (round 2).
-    if (burst_.revoke_if_unstarted(revoke->token) &&
-        pending_tx_command_.has_value() &&
-        pending_tx_command_->token == revoke->token)
-      pending_tx_command_.reset();
+    if (burst_.revoke_if_unstarted(revoke->token)) {
+      if (pending_tx_command_.has_value() &&
+          pending_tx_command_->token == revoke->token)
+        pending_tx_command_.reset();
+      // The timeline's latch likewise: a revoked burst never went on air.
+      if (timeline_tx_.has_value() && timeline_tx_->token == revoke->token)
+        timeline_tx_.reset();
+    }
     return;
   }
   if (const auto* event = std::get_if<::quietcool::PublishCoreEvent>(&effect)) {
@@ -494,11 +525,14 @@ void QuietCoolComponent::apply_burst_event(
       publish_last_tx_command(pending_tx_command_->byte);
       pending_tx_command_.reset();
     }
+    timeline_note_tx(completed_token, now_ms, true);
   } else if (const auto* rejected =
                  std::get_if<::quietcool::BurstRejected>(&event)) {
     if (pending_tx_command_.has_value() &&
         pending_tx_command_->token == rejected->token)
       pending_tx_command_.reset();
+    if (timeline_tx_.has_value() && timeline_tx_->token == rejected->token)
+      timeline_tx_.reset();
     apply_effects(core_.on_tx_rejected(rejected->token, now_ms), now_ms);
   } else if (const auto* fault =
                  std::get_if<::quietcool::BurstFault>(&event)) {
@@ -522,8 +556,14 @@ void QuietCoolComponent::apply_burst_event(
         partial_tx_byte = pending_tx_command_->byte;
       pending_tx_command_.reset();
     }
+    // Only a burst that put at least one frame on air is a transmission.
+    const bool partly_sent = burst_.snapshot().frames_sent > 0;
     apply_effects(core_.on_tx_fault(fault->token, now_ms), now_ms);
     if (partial_tx_byte) publish_last_tx_command(*partial_tx_byte);
+    if (partly_sent)
+      timeline_note_tx(fault->token, now_ms, false);
+    else if (timeline_tx_.has_value() && timeline_tx_->token == fault->token)
+      timeline_tx_.reset();
   }
 }
 
@@ -603,6 +643,17 @@ void QuietCoolComponent::publish_authority_diagnostics(
       last_confirmed_state_sensor_->publish_state(std::move(text));
     }
   }
+  if (event_timeline_sensor_ != nullptr) {
+    // The same predicate EspHomeEventSink publishes as Fan Confirmed Off.
+    const auto* no_timer =
+        std::get_if<::quietcool::NoActiveTimerAuthority>(&authority.timer);
+    const bool confirmed_off =
+        std::holds_alternative<::quietcool::ConfirmedStateAuthority>(
+            authority.state) &&
+        no_timer != nullptr && no_timer->confirmed_off;
+    if (timeline_.note_confirmed_off(clock_.now_ms(), confirmed_off))
+      publish_timeline();
+  }
   if (speed_capability_sensor_ != nullptr) {
     auto text = format_speed_capability(authority.speed_capability);
     if (text != published_speed_capability_) {
@@ -610,6 +661,38 @@ void QuietCoolComponent::publish_authority_diagnostics(
       speed_capability_sensor_->publish_state(std::move(text));
     }
   }
+}
+
+void QuietCoolComponent::timeline_note_tx(::quietcool::TxToken token,
+                                          ::quietcool::MonotonicMs now_ms,
+                                          bool completed) {
+  if (!timeline_tx_.has_value() || timeline_tx_->token != token) return;
+  const auto tx = *timeline_tx_;
+  timeline_tx_.reset();
+  if (event_timeline_sensor_ == nullptr) return;
+  timeline_.note_tx(now_ms, tx.reason, tx.byte, completed);
+  publish_timeline();
+}
+
+void QuietCoolComponent::publish_timeline() {
+  if (event_timeline_sensor_ == nullptr) return;
+  ESP_LOGD(kTimelineTag, "%s", timeline_.last_entry().c_str());
+  event_timeline_sensor_->publish_state(timeline_.text());
+}
+
+void QuietCoolComponent::publish_speed_band(
+    std::optional<::quietcool::SpeedCapability> capability,
+    std::uint8_t listed_speed_count) {
+  // Change-gated on the inputs: the fan calls this for every delivered
+  // snapshot, which is every loop tick.
+  if (speed_band_sensor_ == nullptr) return;
+  if (published_speed_band_ &&
+      published_speed_band_->capability == capability &&
+      published_speed_band_->listed == listed_speed_count)
+    return;
+  published_speed_band_ = PublishedSpeedBand{capability, listed_speed_count};
+  speed_band_sensor_->publish_state(
+      format_speed_band(capability, listed_speed_count));
 }
 
 void QuietCoolComponent::publish_remote_sender_id() {

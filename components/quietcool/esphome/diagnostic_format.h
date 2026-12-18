@@ -35,6 +35,15 @@ std::string format_speed_capability(
 // running Continuous (no timer to report). "unknown" whenever authority is
 // not CONFIRMED — entities publish only confirmed authority, never an
 // optimistic guess at what the fan is doing.
+// Issue #46: "capability 3, listed 3, step 33.33%". `listed_speed_count` is the
+// fan entity's supported_speed_count, the band Home Assistant caches per API
+// connection; the step is the percentage_step Home Assistant derives from it
+// (100 / count). A capability that reads 3 beside a listed count of 2 is the
+// narrowed band #46 reported.
+std::string format_speed_band(
+    std::optional<::quietcool::SpeedCapability> capability,
+    std::uint8_t listed_speed_count);
+
 std::string format_last_confirmed_state(
     const ::quietcool::StateAuthority& state);
 

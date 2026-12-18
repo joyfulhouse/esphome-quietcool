@@ -8,6 +8,22 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- `Diagnostic Timeline`, an opt-in text sensor for the wall-switch and
+  recovery-query reports (#40, #50). It shows the most recent events in one
+  line that can be pasted as is, each with its uptime in seconds: a heard
+  `66 66` wake, heard state frames (marked when the controller was listening
+  for a reply to its own transmission), the controller's transmissions by reason
+  (`tx rq` for the recovery query), and Fan Confirmed Off changes. It holds no
+  sender ID or network details. Each entry is also logged at DEBUG under
+  `quietcool.timeline`. It is disabled by default in Home Assistant in
+  `quietcool-cpp-lora32.yaml`, and a configuration that does not declare it
+  does no timeline work.
+- `Fan Speed Band`, an opt-in text sensor for #46: the speed capability
+  beside the speed count the fan entity lists to Home Assistant and HA's
+  percentage step, e.g. `capability 3, listed 3, step 33.33%`.
+
 ### Fixed
 
 - On ESPHome 2026.12, a send the radio refuses because a received packet is

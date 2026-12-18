@@ -307,6 +307,8 @@ them in Home Assistant.
 | `Remote Sender ID` | text sensor (diagnostic, disabled by default) | The bound fan's ID, e.g. `0xCB004739` |
 | `TX Count` | sensor (diagnostic, disabled by default) | Transmissions since boot, including status queries. Compare timing with missed presses; this counter alone cannot prove a collision |
 | `RX Valid Count` / `RX Rejected Count` | sensors (diagnostic, disabled by default) | Frames that passed / failed validation since boot |
+| `Diagnostic Timeline` | text sensor (diagnostic, disabled by default) | Field reports only (#40, #50). The most recent events in one line, newest last, each with its uptime in seconds: `wake` (a `66 66` wake/query heard), `rx XX` (a state frame heard; `*` = heard while this controller was listening for the reply to its own query or command), `tx rq` (recovery query on air; also `tx hb` heartbeat, `tx boot`, `tx mq` manual, `tx fq` fallback, `tx XX` a command; `!` = the burst faulted), `coff=1`/`coff=0` (Fan Confirmed Off changed). `x3` counts repeats within 300 ms. Holds no sender ID or network details, so it can be pasted as is. Every entry is also logged at DEBUG under `quietcool.timeline` |
+| `Fan Speed Band` | text sensor (diagnostic, disabled by default) | Issue #46: the capability, the speed count the fan entity lists to Home Assistant, and HA's percentage step, e.g. `capability 3, listed 3, step 33.33%` |
 
 The `Learn Remote ID` and `Forget Remote ID` buttons live in the device's
 **Configuration** section and ship **disabled by default**. On the C++ build

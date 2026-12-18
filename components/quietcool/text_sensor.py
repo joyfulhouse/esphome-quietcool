@@ -17,6 +17,8 @@ TEXT_SENSOR_SETTERS = {
     "last_confirmed_state": "set_last_confirmed_state_sensor",
     "speed_capability": "set_speed_capability_sensor",
     "remote_sender_id": "set_remote_sender_id_sensor",
+    "event_timeline": "set_event_timeline_sensor",
+    "speed_band": "set_speed_band_sensor",
 }
 
 

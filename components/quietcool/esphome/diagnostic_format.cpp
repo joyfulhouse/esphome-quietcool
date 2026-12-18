@@ -62,6 +62,24 @@ std::string format_speed_capability(
   return "unknown";
 }
 
+std::string format_speed_band(
+    std::optional<::quietcool::SpeedCapability> capability,
+    std::uint8_t listed_speed_count) {
+  char step[16] = "unknown";
+  if (listed_speed_count > 0) {
+    // Hundredths, rounded half up, without floating-point formatting.
+    const unsigned hundredths =
+        (10000U + listed_speed_count / 2U) / listed_speed_count;
+    std::snprintf(step, sizeof(step), "%u.%02u%%", hundredths / 100U,
+                  hundredths % 100U);
+  }
+  char text[64];
+  std::snprintf(text, sizeof(text), "capability %s, listed %u, step %s",
+                format_speed_capability(capability).c_str(),
+                static_cast<unsigned>(listed_speed_count), step);
+  return text;
+}
+
 std::string format_last_confirmed_state(
     const ::quietcool::StateAuthority& state) {
   const auto* confirmed =

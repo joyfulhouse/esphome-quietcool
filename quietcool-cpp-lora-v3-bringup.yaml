@@ -307,6 +307,16 @@ text_sensor:
     controller_id: quietcool_controller
     kind: remote_sender_id
     name: "Remote Sender ID"
+  # Field diagnostics for #50/#40 and #46; see quietcool-cpp-lora32.yaml for
+  # the timeline's labels.
+  - platform: quietcool
+    controller_id: quietcool_controller
+    kind: event_timeline
+    name: "Diagnostic Timeline"
+  - platform: quietcool
+    controller_id: quietcool_controller
+    kind: speed_band
+    name: "Fan Speed Band"
   - platform: debug
     reset_reason:
       name: "Reset Reason"

@@ -171,6 +171,10 @@ class FanSpeedBands final {
 
   // What get_traits() lists and authority_to_feedback publishes levels inside.
   std::uint8_t entity() const { return entity_; }
+  // The capability last observed, for the Fan Speed Band diagnostic (#46).
+  std::optional<::quietcool::SpeedCapability> capability() const {
+    return capability_;
+  }
   // What control() maps an inbound Home Assistant level against.
   std::uint8_t command() const { return command_; }
 

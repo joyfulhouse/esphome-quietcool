@@ -151,11 +151,14 @@ Three things are worth spelling out, and the table claims nothing beyond them:
   `*_Known` evidence flags, atomic `Fan Confirmed Off`, `Command Confirmation
   Status`, `Fan Evidence Source`, a `Controller Fault` `problem` sensor that
   reads `off` from boot and latches `on` for a degraded (reboot-required)
-  controller, and battery voltage/level. Eight RF diagnostics ship disabled by
+  controller, and battery voltage/level. Ten RF diagnostics ship disabled by
   default (enable per-entity in HA): `Last TX Command`, `Last Valid RX Frame`,
-  `Last Confirmed Fan State`, `Fan Speed Capability`, `Remote Sender ID`, and
+  `Last Confirmed Fan State`, `Fan Speed Capability`, `Remote Sender ID`,
   `TX` / `RX Valid` / `RX Rejected` counters — the rejected counter doubles as
-  a live RF-interference meter. An OEM-set timer that expires unobserved now
+  a live RF-interference meter — and, for field reports, `Diagnostic Timeline`
+  (wake, heard frames, transmissions and Confirmed Off with uptime
+  timestamps in one line) and `Fan Speed Band` (capability beside the listed
+  speed count and step). An OEM-set timer that expires unobserved now
   invalidates its stale display at the observation-time upper bound and
   re-queries, instead of showing the old program forever.
 - **Bi-directional diagnostics, query-confirmed state** — the controller also
