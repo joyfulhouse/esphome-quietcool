@@ -8,6 +8,15 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.3-rc.4] - 2026-12-18
+
+This preview stops ESPHome 2026.12's send refusals from resetting the radio
+(#61). It also adds two opt-in diagnostics that make the pending field
+reports for the wall switch and recovery query (#40, #50) and the speed band
+(#46) one copy-paste. Field confirmation of the timer and wall-switch
+changes from rc.1 to rc.3 is still pending. The stable Builder pin stays at
+v0.3.2, which builds only on ESPHome 2026.11.x or earlier.
+
 ### Added
 
 - `Diagnostic Timeline`, an opt-in text sensor for the wall-switch and
@@ -27,7 +36,7 @@ and this project adheres to
 ### Fixed
 
 - On ESPHome 2026.12, a send the radio refuses because a received packet is
-  still waiting (`Packet send failed: ... busy` in the log) no longer resets
+  still waiting (`Packet send failed: radio busy` in the log) no longer resets
   the radio (#61). The same frame is offered again on a later loop, once the
   radio has delivered that packet, so the packet is kept instead of being
   discarded by the reset. Each frame may wait at most one inter-frame gap
@@ -40,6 +49,33 @@ and this project adheres to
   waiting; ESPHome's own `Packet send failed` WARN line still appears for
   each refusal. Offline host tests only; not measured on hardware. ESPHome
   2026.11 and earlier never report busy and are unaffected.
+
+### Upgrade and rollback
+
+Change every `v0.3.3-rc.3` reference (external component and remote assets)
+to `v0.3.3-rc.4`, clean the build files and rebuild. This preview was
+compiled on ESPHome 2026.12.1 only. The new radio code is behind the same
+2026.12 version check as rc.3's, so 2026.7 through 2026.11 are expected to
+build as they did with rc.3, but they were not compiled for it. The two new
+text sensors are declared, disabled
+in Home Assistant, in `quietcool-cpp-lora32.yaml`. If you use your own YAML,
+add them only if a maintainer asks:
+
+```yaml
+text_sensor:
+  - platform: quietcool
+    controller_id: quietcool_controller
+    kind: event_timeline
+    name: "Diagnostic Timeline"
+  - platform: quietcool
+    controller_id: quietcool_controller
+    kind: speed_band
+    name: "Fan Speed Band"
+```
+
+To roll back, return every reference to `v0.3.3-rc.3`, which builds on the
+same ESPHome versions, or to `v0.3.2` with ESPHome 2026.11.x or earlier.
+Keep the previous configuration and build available.
 
 ## [0.3.3-rc.3] - 2026-12-17
 
@@ -230,7 +266,8 @@ and build available. No hardware retest is needed in unsuitable conditions.
   reference configuration with OLED status display.
 - Replaces the legacy YAML-only build (retained under `legacy/`).
 
-[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.3...HEAD
+[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.4...HEAD
+[0.3.3-rc.4]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.3...v0.3.3-rc.4
 [0.3.3-rc.3]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.2...v0.3.3-rc.3
 [0.3.3-rc.2]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.2...v0.3.3-rc.2
 [0.3.2]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.1...v0.3.2
