@@ -384,11 +384,13 @@ void QuietCoolComponent::apply_effect(
   }
   if (const auto* revoke = std::get_if<::quietcool::RevokeTxLease>(&effect)) {
     // Clear the latch only when the revocation actually TOOK (round 3, all
-    // three engines): revoke_if_unstarted is a no-op once frame 1 is on the
+    // three engines): revoke_if_unstarted is a no-op once a frame is on the
     // air — the burst then runs to completion and genuinely transmits, and
     // clearing here would make TX Count advance while Last TX Command still
-    // showed the previous byte. An unstarted revoked lease produces no burst
-    // event at all, so this is that case's only clearing site (round 2).
+    // showed the previous byte. A revoked burst with nothing on air — an
+    // unstarted lease, or frame 1 still waiting out a BUSY refusal (#61, #62
+    // review) — produces no further burst event, so this is that case's only
+    // clearing site (round 2).
     if (burst_.revoke_if_unstarted(revoke->token) &&
         pending_tx_command_.has_value() &&
         pending_tx_command_->token == revoke->token)
@@ -460,6 +462,12 @@ void QuietCoolComponent::apply_burst_event(
     apply_effects(core_.on_tx_started(started->token, now_ms), now_ms);
   } else if (const auto* complete =
                  std::get_if<::quietcool::BurstComplete>(&event)) {
+    // Issue #61: a burst the radio refused as Busy (ESPHome 2026.12 holding
+    // a received packet) and that then went out after waiting. Read before
+    // the core is told, while the transmitter still holds this burst.
+    if (const auto deferrals = burst_.snapshot().busy_deferrals)
+      ESP_LOGI(kTag, "TX burst sent after %u busy refusal(s); no radio reset",
+               static_cast<unsigned>(deferrals));
     // Counts actual transmissions, not commands accepted: BurstComplete only
     // fires once the real 3-frame burst has gone out over the air (never for
     // a request that was refused, deduplicated, or joined to an in-flight
@@ -502,6 +510,11 @@ void QuietCoolComponent::apply_burst_event(
     // synchronous automation command against a core still holding a live
     // in-flight burst). frames_sent is captured before on_tx_fault because
     // the drain it triggers may restart the transmitter.
+    if (const auto deferrals = burst_.snapshot().busy_deferrals)
+      ESP_LOGW(kTag,
+               "TX burst failed after %u busy refusal(s); resetting "
+               "the radio",
+               static_cast<unsigned>(deferrals));
     std::optional<std::uint8_t> partial_tx_byte;
     if (pending_tx_command_.has_value() &&
         pending_tx_command_->token == fault->token) {

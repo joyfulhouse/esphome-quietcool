@@ -22,6 +22,9 @@ struct BurstSnapshot final {
   std::optional<TxToken> token;
   std::uint8_t frames_sent;
   std::optional<MonotonicMs> next_frame_ms;
+  // Sends of this burst the radio refused as Busy and that were offered again
+  // (issue #61). Zero on ESPHome before 2026.12, which never refuses as Busy.
+  std::uint8_t busy_deferrals;
 };
 
 class BurstTransmitter final {
@@ -41,6 +44,11 @@ class BurstTransmitter final {
   BurstPhase phase_{BurstPhase::Idle};
   std::uint8_t frames_sent_{0};
   std::optional<MonotonicMs> next_frame_ms_;
+  // When frame 1 became due: the poll that emitted BurstStarted, which is
+  // also the core's burst-watchdog anchor. Frames 2 and 3 are due at
+  // next_frame_ms_.
+  MonotonicMs started_ms_{0};
+  std::uint8_t busy_deferrals_{0};
 };
 
 }  // namespace quietcool

@@ -159,6 +159,9 @@ class QuietCoolComponent final : public Component {
   std::uint32_t rx_rejected_count() const { return rx_rejected_count_; }
 
 #ifdef QUIETCOOL_HOST_TEST
+  bool has_pending_tx_command_for_test() const {
+    return pending_tx_command_.has_value();
+  }
   std::optional<::quietcool::MonotonicMs> next_heartbeat_due_for_test() const {
     return next_heartbeat_due_ms_;
   }
