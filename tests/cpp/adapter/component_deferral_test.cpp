@@ -272,6 +272,58 @@ QC_TEST("adapter", "busy send is retried on a later pass without radio recovery"
   QC_CHECK_EQ(harness.radio().packets().size(), 5U);
 }
 
+// Issue #61 follow-up (review of #62). While frame 1 waits out a BUSY refusal
+// nothing is on air yet, but BurstStarted has been emitted. The packet the
+// radio was holding is delivered next — and if it is the OEM remote's 66 66,
+// the core yields to it and revokes the live token. The burst must not then
+// go on air behind the core's back: a burst with no frame on air is still
+// revocable.
+QC_TEST("adapter", "oem frame delivered during a busy wait revokes the unsent burst") {
+  ScopedPreferences preferences;
+  Harness harness;
+  harness.radio().push_result(RadioSendResult::Busy);
+  harness.setup();
+  // Step one pass at a time until the boot query's first offer is refused.
+  for (std::size_t pass = 0;
+       pass < 20 && harness.radio().packets().empty(); ++pass)
+    harness.advance_and_loop(1);
+  QC_CHECK_EQ(harness.radio().packets().size(), 1U);  // the refused offer
+  QC_CHECK_EQ(harness.state(), CoordinatorState::BootQueryTransmitting);
+  const std::uint8_t oem_query[6] = {0xCB, 0x00, 0x47, 0x39, 0x66, 0x66};
+  harness.component().on_radio_packet(::quietcool::ByteView(oem_query, 6));
+  QC_CHECK_EQ(harness.state(), CoordinatorState::OemHoldoff);
+  for (std::size_t pass = 0; pass < 20; ++pass) harness.advance_and_loop(10);
+  QC_CHECK_EQ(harness.radio().packets().size(), 1U);
+  QC_CHECK_EQ(harness.component().tx_count(), 0U);
+  QC_CHECK_EQ(harness.radio().recovery_count(), 0U);
+}
+
+// The same window for a command burst: the cancelled command must not go on
+// air, and Last TX Command's latch must not survive to name it.
+QC_TEST("adapter", "oem frame during a busy wait revokes an unsent command burst") {
+  ScopedPreferences preferences;
+  Harness harness;
+  harness.setup();
+  QC_CHECK(harness.loop_until(CoordinatorState::Idle, 400) != 0);
+  const auto sent_before = harness.radio().packets().size();
+  const auto tx_before = harness.component().tx_count();
+  harness.radio().push_result(RadioSendResult::Busy);
+  harness.component().request_state(
+      FanState::command(Speed::Low, Duration::Continuous));
+  for (std::size_t pass = 0;
+       pass < 20 && harness.radio().packets().size() == sent_before; ++pass)
+    harness.advance_and_loop(1);
+  QC_CHECK_EQ(harness.radio().packets().size(), sent_before + 1U);
+  QC_CHECK_EQ(harness.state(), CoordinatorState::CommandTransmitting);
+  const std::uint8_t oem_query[6] = {0xCB, 0x00, 0x47, 0x39, 0x66, 0x66};
+  harness.component().on_radio_packet(::quietcool::ByteView(oem_query, 6));
+  QC_CHECK_EQ(harness.state(), CoordinatorState::OemHoldoff);
+  for (std::size_t pass = 0; pass < 20; ++pass) harness.advance_and_loop(10);
+  QC_CHECK_EQ(harness.radio().packets().size(), sent_before + 1U);
+  QC_CHECK_EQ(harness.component().tx_count(), tx_before);
+  QC_CHECK(!harness.component().has_pending_tx_command_for_test());
+}
+
 // M2 (issue #9): a fault sensor whose publish_state re-enters the component,
 // used to prove the degraded_ latch is set before any degradation publication.
 class ReentrantFaultSensor final : public binary_sensor::BinarySensor {

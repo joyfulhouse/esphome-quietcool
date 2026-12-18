@@ -284,10 +284,34 @@ QC_TEST("burst", "late frame busy keeps its own allowance from its due time") {
   QC_CHECK(!transmitter.poll(0).has_value());
   // Frame 2 due at 45; refused at 45; still refused-capable until 90.
   QC_CHECK(!transmitter.poll(kInterFrameGapMs).has_value());
-  // A single refusal at exactly due + gap would have faulted; one success
-  // there instead completes normally.
+  // The last moment inside frame 2's allowance (due 45 + gap = 90): a send
+  // there still goes out normally.
   QC_CHECK(!transmitter.poll(2 * kInterFrameGapMs - 1).has_value());
   QC_CHECK_EQ(transmitter.snapshot().frames_sent, 2U);
+}
+
+QC_TEST("burst", "busy on a later frame at its bound faults as a partial burst") {
+  test::FakeClock clock;
+  test::FakeRadio radio;
+  radio.push_result(RadioSendResult::Sent);
+  radio.push_result(RadioSendResult::Busy);
+  radio.push_result(RadioSendResult::Busy);
+  BurstTransmitter transmitter(clock, radio);
+  transmitter.accept(port_request(29));
+  QC_CHECK(std::holds_alternative<BurstStarted>(*transmitter.poll(0)));
+  QC_CHECK(!transmitter.poll(0).has_value());
+  // Frame 2 is due at 45; refused inside its allowance...
+  QC_CHECK(!transmitter.poll(kInterFrameGapMs).has_value());
+  QC_CHECK_EQ(transmitter.snapshot().busy_deferrals, 1U);
+  // ...and refused again exactly at due + gap: Fault, with frame 1 already
+  // on air, so the adapter records the partial transmission and the core
+  // quarantines the started burst as it did before this change.
+  const auto event = transmitter.poll(2 * kInterFrameGapMs);
+  QC_CHECK(event.has_value());
+  QC_CHECK(std::holds_alternative<BurstFault>(*event));
+  QC_CHECK_EQ(transmitter.snapshot().frames_sent, 1U);
+  QC_CHECK_EQ(transmitter.snapshot().phase, BurstPhase::Fault);
+  QC_CHECK(!transmitter.revoke_if_unstarted(TxToken(29)));
 }
 
 QC_TEST("burst", "busy deferral never applies to rejection or fault") {
@@ -319,6 +343,37 @@ QC_TEST("burst", "busy deferral count resets for the next burst") {
   QC_CHECK(!transmitter.poll(10 + 2 * kInterFrameGapMs).has_value());  // idle
   QC_CHECK_EQ(transmitter.accept(port_request(26)), TxAcceptResult::Accepted);
   QC_CHECK_EQ(transmitter.snapshot().busy_deferrals, 0U);
+}
+
+QC_TEST("burst", "a burst with no frame on air stays revocable during a busy wait") {
+  {
+    test::FakeClock clock;
+    test::FakeRadio radio;
+    radio.push_result(RadioSendResult::Busy);
+    BurstTransmitter transmitter(clock, radio);
+    transmitter.accept(port_request(27));
+    QC_CHECK(std::holds_alternative<BurstStarted>(*transmitter.poll(0)));
+    QC_CHECK(!transmitter.poll(0).has_value());  // refused, nothing on air
+    QC_CHECK(!transmitter.revoke_if_unstarted(TxToken(99)));
+    QC_CHECK(transmitter.revoke_if_unstarted(TxToken(27)));
+    QC_CHECK_EQ(transmitter.snapshot().phase, BurstPhase::Idle);
+    QC_CHECK(!transmitter.poll(10).has_value());
+    QC_CHECK(!transmitter.poll(10 + kInterFrameGapMs).has_value());
+    QC_CHECK_EQ(radio.packets().size(), 1U);
+  }
+  {
+    // Once a frame is on air the burst runs to completion, as before.
+    test::FakeClock clock;
+    test::FakeRadio radio;
+    radio.push_result(RadioSendResult::Sent);
+    radio.push_result(RadioSendResult::Busy);
+    BurstTransmitter transmitter(clock, radio);
+    transmitter.accept(port_request(28));
+    QC_CHECK(std::holds_alternative<BurstStarted>(*transmitter.poll(0)));
+    QC_CHECK(!transmitter.poll(0).has_value());
+    QC_CHECK(!transmitter.poll(kInterFrameGapMs).has_value());  // frame 2 busy
+    QC_CHECK(!transmitter.revoke_if_unstarted(TxToken(28)));
+  }
 }
 
 QC_TEST("ports", "recording sink receives typed core events") {
