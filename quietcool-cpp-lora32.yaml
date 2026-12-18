@@ -305,6 +305,31 @@ text_sensor:
     name: "Remote Sender ID"
     disabled_by_default: true
 
+  # Opt-in field diagnostics, disabled by default in Home Assistant. Enable
+  # them (device page -> entity -> Enabled) when a maintainer asks.
+  # Diagnostic Timeline (#40, #50): the last events in one copy-pasteable
+  # line, uptime seconds first, newest last. "wake" = 66 66 heard; "rx XX" =
+  # state frame heard ('*' = while the controller was listening for a reply
+  # to its own transmission); "tx rq" = recovery query on air (also tx hb,
+  # tx boot, tx mq, tx fq, and "tx XX" for a command; '!' = burst faulted);
+  # "coff=1"/"coff=0" = Fan Confirmed Off changed; "x3" = repeats within
+  # 300 ms. No sender ID or network details. Each entry is also logged at
+  # DEBUG under the quietcool.timeline tag.
+  - platform: quietcool
+    controller_id: quietcool_controller
+    kind: event_timeline
+    name: "Diagnostic Timeline"
+    disabled_by_default: true
+
+  # Fan Speed Band (#46): the capability beside the speed count the fan entity
+  # lists to Home Assistant and HA's percentage step, e.g.
+  # "capability 3, listed 3, step 33.33%".
+  - platform: quietcool
+    controller_id: quietcool_controller
+    kind: speed_band
+    name: "Fan Speed Band"
+    disabled_by_default: true
+
   # Restored from the pre-cutover build: dropping it was undocumented and
   # orphans any dashboard or automation referencing quietcool-lora32's
   # IP Address entity.

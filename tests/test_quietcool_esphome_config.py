@@ -3517,6 +3517,9 @@ _CPP_RESTORED_DIAGNOSTICS = {
     "Last Confirmed Fan State": "last_confirmed_state",
     "Fan Speed Capability": "speed_capability",
     "Remote Sender ID": "remote_sender_id",
+    # Opt-in field diagnostics (issues #40/#50 and #46).
+    "Diagnostic Timeline": "event_timeline",
+    "Fan Speed Band": "speed_band",
     "TX Count": "tx_count",
     "RX Valid Count": "rx_valid_count",
     "RX Rejected Count": "rx_rejected_count",
@@ -3627,6 +3630,8 @@ class CppConfigBindingTest(unittest.TestCase):
             "last_confirmed_state": "set_last_confirmed_state_sensor",
             "speed_capability": "set_speed_capability_sensor",
             "remote_sender_id": "set_remote_sender_id_sensor",
+            "event_timeline": "set_event_timeline_sensor",
+            "speed_band": "set_speed_band_sensor",
         }.items():
             with self.subTest(kind=kind):
                 self.assertRegex(
@@ -3660,6 +3665,8 @@ class CppConfigBindingTest(unittest.TestCase):
                 "Last Confirmed Fan State",
                 "Fan Speed Capability",
                 "Remote Sender ID",
+                "Diagnostic Timeline",
+                "Fan Speed Band",
             ),
             "sensor": ("TX Count", "RX Valid Count", "RX Rejected Count"),
         }

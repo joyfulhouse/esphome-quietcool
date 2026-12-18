@@ -3,6 +3,7 @@
 #include "quietcool/core/confirmation_core.h"
 #include "quietcool/ports/core_callback_queue.h"
 #include "esp_event_sink.h"
+#include "diagnostic_timeline.h"
 #include "esp_monotonic_clock.h"
 #include "preferences_adapter.h"
 #include "quietcool/radio/burst_transmitter.h"
@@ -128,6 +129,20 @@ class QuietCoolComponent final : public Component {
   void set_remote_sender_id_sensor(text_sensor::TextSensor* sensor) {
     remote_sender_id_sensor_ = sensor;
   }
+  // Opt-in field diagnostics (issues #40, #50). The timeline is fed only when
+  // this sensor is configured; see diagnostic_timeline.h.
+  void set_event_timeline_sensor(text_sensor::TextSensor* sensor) {
+    event_timeline_sensor_ = sensor;
+  }
+  // Issue #46: the fan entity's listed speed band next to the capability it
+  // was derived from, so one value confirms both. Fed by QuietCoolFan.
+  void set_speed_band_sensor(text_sensor::TextSensor* sensor) {
+    speed_band_sensor_ = sensor;
+  }
+  void publish_speed_band(
+      std::optional<::quietcool::SpeedCapability> capability,
+      std::uint8_t listed_speed_count);
+  const DiagnosticTimeline& event_timeline() const { return timeline_; }
   // The three counters restored in Task 3 (tx_count() etc.); this task only
   // adds their entities and publication.
   void set_tx_count_sensor(sensor::Sensor* sensor) { tx_count_sensor_ = sensor; }
@@ -332,6 +347,27 @@ class QuietCoolComponent final : public Component {
   text_sensor::TextSensor* last_confirmed_state_sensor_{nullptr};
   text_sensor::TextSensor* speed_capability_sensor_{nullptr};
   text_sensor::TextSensor* remote_sender_id_sensor_{nullptr};
+  // Opt-in timeline (issues #40, #50). timeline_tx_ latches the reason and
+  // byte of an accepted burst so the entry is written when it actually went
+  // on air (complete) or faulted, matched by token like pending_tx_command_.
+  struct TimelineTx final {
+    ::quietcool::TxToken token;
+    ::quietcool::TxReason reason;
+    std::uint8_t byte;
+  };
+  void timeline_note_tx(::quietcool::TxToken token,
+                        ::quietcool::MonotonicMs now_ms, bool completed);
+  void publish_timeline();
+  DiagnosticTimeline timeline_;
+  std::optional<TimelineTx> timeline_tx_;
+  bool pending_timeline_publish_{false};
+  text_sensor::TextSensor* event_timeline_sensor_{nullptr};
+  text_sensor::TextSensor* speed_band_sensor_{nullptr};
+  struct PublishedSpeedBand final {
+    std::optional<::quietcool::SpeedCapability> capability;
+    std::uint8_t listed;
+  };
+  std::optional<PublishedSpeedBand> published_speed_band_;
   sensor::Sensor* tx_count_sensor_{nullptr};
   sensor::Sensor* rx_valid_count_sensor_{nullptr};
   sensor::Sensor* rx_rejected_count_sensor_{nullptr};
