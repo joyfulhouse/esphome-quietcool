@@ -8,6 +8,67 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-23
+
+The first stable release that builds on ESPHome 2026.12. It collects the
+v0.3.3 previews, described in full below, and fixes the one problem found in
+the rc.4 field retest. This section compares with v0.3.2.
+
+### Added
+
+- Two opt-in diagnostics, `Diagnostic Timeline` and `Fan Speed Band`, for
+  field reports (#40, #46, #50).
+- An experimental bring-up configuration and guide for the Heltec V3
+  (SX1262), contributed by @huntermccallum (#49, #51).
+
+### Fixed
+
+- Builds on ESPHome 2026.12, which v0.3.2 does not (#59), and a send that
+  ESPHome refuses because a received packet is waiting no longer resets the
+  radio (#61).
+- The controller no longer queries the fan about 4 seconds after a wall
+  switch wakes, which could make the fan miss the switch's command. It waits
+  for 11 seconds of quiet (#40, #50, #54, #56).
+- A wall switch's own frames are no longer published as the fan's state,
+  including a false Fan Confirmed Off (#50, #54, #56).
+- Using the wall switch twice in a row, for example to start the fan and then
+  change its speed, could leave the state Unknown until the next heartbeat
+  (5 minutes by default). This was found in the rc.4 field retest. A wake
+  heard after the first recovery query now gets both queries of its own (#50).
+- `Timer Remaining` survives a matching heartbeat reply (#41, #52).
+- Forgetting a fan or learning a different one clears the remembered speed
+  (#32, #55).
+- The full-OLED configuration can be used from the ESPHome Device Builder by
+  pointing `assets_root` at the release (#44, #45).
+
+### Changed
+
+- After the wall switch is used, the fan state is Unknown for longer: about
+  26 seconds after the last press on a two-speed fan, because the state is
+  published only when two queries agree. A missed reply can still leave it
+  Unknown until the heartbeat.
+
+### Hardware status
+
+- Tested on rc.4 by a user with one Heltec V3.2 and a two-speed fan, on
+  ESPHome 2026.12.2: all 7 slow wall-switch presses were accepted (6 of 10
+  on earlier firmware), there was no false Confirmed Off, and commands from Home Assistant
+  were confirmed.
+- Not tested on hardware: the fix for using the switch twice in a row (host
+  tests replay the reported sequence); the wall-switch changes on a
+  three-speed fan or on the TTGO LoRa32 (#40); the `Timer Remaining` change
+  (#41).
+- The V3 remains experimental. On a V3.2 the battery reading is 0 V, because
+  GPIO37 is active-high on that board and the V3 configurations assume
+  active-low (#49).
+
+### Upgrade and rollback
+
+Change every version reference (external component and remote assets) to
+`v0.3.3`, clean the build files and rebuild. Pairing and the stored speed
+capability are kept. To roll back, return every reference to `v0.3.2`, which
+needs ESPHome 2026.11.x or earlier.
+
 ## [0.3.3-rc.4] - 2026-12-18
 
 This preview stops ESPHome 2026.12's send refusals from resetting the radio
@@ -266,7 +327,8 @@ and build available. No hardware retest is needed in unsuitable conditions.
   reference configuration with OLED status display.
 - Replaces the legacy YAML-only build (retained under `legacy/`).
 
-[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.4...HEAD
+[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.2...v0.3.3
 [0.3.3-rc.4]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.3...v0.3.3-rc.4
 [0.3.3-rc.3]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.2...v0.3.3-rc.3
 [0.3.3-rc.2]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.2...v0.3.3-rc.2

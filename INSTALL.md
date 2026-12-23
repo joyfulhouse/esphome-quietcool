@@ -39,7 +39,7 @@ other ESPHome external component, from your existing ESPHome Device Builder
 
    ```yaml
    external_components:
-     - source: github://joyfulhouse/esphome-quietcool@v0.3.2
+     - source: github://joyfulhouse/esphome-quietcool@v0.3.3
        components: [quietcool]
    ```
 
@@ -56,10 +56,9 @@ other ESPHome external component, from your existing ESPHome Device Builder
    **ESPHome 2026.12 or later:** `v0.3.2`, `v0.3.3-rc.2` and every earlier
    tag fail to compile (`'play' marked 'override', but does not override`,
    or `'NONE' is not a member of 'esphome::sx127x::SX127xError'`, or the
-   same for `esphome::sx126x::SX126xError`). Either stay on ESPHome
-   2026.11.x, or use the `v0.3.3-rc.4` or `v0.3.3-rc.3` preview. Both build
-   on ESPHome 2026.12, and rc.3 is documented as building on 2026.7 and
-   later. See the [CHANGELOG](CHANGELOG.md).
+   same for `esphome::sx126x::SX126xError`). Use `v0.3.3` or later, which
+   builds on ESPHome 2026.7 through 2026.12. See the
+   [CHANGELOG](CHANGELOG.md).
 
    Keep the example's `esp32:` block exactly: **esp-idf with
    `loop_task_stack_size: 16384` is REQUIRED** — codegen rejects anything less,
@@ -92,10 +91,10 @@ block. Keep the other settings and provide the secrets listed in
 ```yaml
 substitutions:
   # ...keep the rest of the block...
-  assets_root: "https://raw.githubusercontent.com/joyfulhouse/esphome-quietcool/v0.3.2"
+  assets_root: "https://raw.githubusercontent.com/joyfulhouse/esphome-quietcool/v0.3.3"
 
 external_components:
-  - source: github://joyfulhouse/esphome-quietcool@v0.3.2
+  - source: github://joyfulhouse/esphome-quietcool@v0.3.3
     components: [quietcool]
 ```
 

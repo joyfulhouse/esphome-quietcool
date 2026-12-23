@@ -285,6 +285,10 @@ If a wake interrupts the last query, identical repeats less than 300 ms
 apart extend the holdoff without starting another cycle. A distinct frame
 (including the response to that wake) can start fresh recovery even inside
 the two-second holdoff.
+A wake heard after the first query, but before the second, starts a new cycle
+with both queries: the first report predates that wake and is dropped, and one
+query alone can never corroborate an ambiguous report. A state frame does not
+renew the budget, because it can be the fan's own answer to the query.
 A command-shaped report during OEM recovery could be a lost switch press, not
 a reply. Unless the consensus has corroborated fan-only capability bits,
 require matching state consensus in both query windows, separated by another
