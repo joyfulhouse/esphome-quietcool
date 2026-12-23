@@ -368,6 +368,92 @@ QC_TEST("wall_switch", "an exchange during the last query can recover after the 
   }
 }
 
+// Runs one recovery query at its due time and answers it. Returns the time just
+// after the response tail closed.
+MonotonicMs answer_oem_recovery(ConfirmationCore& core, TxReason expected,
+                                std::uint8_t reply) {
+  const auto due = core.snapshot(0).recovery.due_ms;
+  core.poll(due);
+  const auto query = lease_and_start(core, due, due);
+  QC_CHECK_EQ(query.reason, expected);
+  core.on_tx_complete(query.token, due + 200);
+  consensus(core, reply, due + 390);
+  core.poll(due + kResponseTailEndMs + 1);
+  return due + kResponseTailEndMs + 1;
+}
+
+// #50 retest on v0.3.3-rc.4, test C: H->L with a second wake 9.9 s after the
+// first query. The surviving query was the retry, with no first report left to
+// match, so the state stayed Unknown until the heartbeat.
+QC_TEST("wall_switch", "a wake after the first recovery query gets a full recovery of its own") {
+  // before the reply, in the tail, and in the retry wait (the field case)
+  for (const auto offset : {300U, 1500U, 9859U}) {
+    auto core = provisioned();
+    core.on_frame(ByteView(frame(0x66).bytes), 0);
+    consensus(core, 0xB4, 4378);
+    core.poll(4378 + 60 + kOemHoldoffMs);
+    const auto first = core.snapshot(0).recovery.due_ms;
+    core.poll(first);
+    const auto query = lease_and_start(core, first, first);
+    core.on_tx_complete(query.token, first + 200);
+    if (offset != 300U) consensus(core, 0xB4, first + 390);
+    if (offset == 9859U) core.poll(first + kResponseTailEndMs + 1);
+
+    const auto wake = first + offset;
+    for (const auto repeat : {0U, 102U, 204U})
+      core.on_frame(ByteView(frame(0x66).bytes), wake + repeat);
+    consensus(core, 0xB4, wake + 450);
+    consensus(core, 0x14, wake + 4370);
+    consensus(core, 0x94, wake + 4986);
+    core.poll(wake + 5046 + kOemHoldoffMs);
+    QC_CHECK(core.snapshot(0).recovery.due_ms >= wake + 5046 + kOemRecoveryQuietMs);
+
+    auto end = answer_oem_recovery(core, TxReason::RecoveryQueryInitial, 0x94);
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(core.snapshot(end).authority.state));
+    end = answer_oem_recovery(core, TxReason::RecoveryQueryRetry, 0x94);
+    const auto snapshot = core.snapshot(end);
+    const auto* confirmed = std::get_if<ConfirmedStateAuthority>(&snapshot.authority.state);
+    QC_CHECK(confirmed != nullptr);
+    QC_CHECK_EQ(snapshot.logical_query_bursts, 3U);
+    QC_CHECK(end - wake < 32000U);
+  }
+}
+
+QC_TEST("wall_switch", "a report from before a new wake cannot corroborate an Off after it") {
+  auto core = listening_for_oem_recovery();
+  consensus(core, 0xB0, kOemRecoveryQuietMs + 390);
+  core.poll(kOemRecoveryQuietMs + kResponseTailEndMs + 1);
+  core.on_frame(ByteView(frame(0x66).bytes), kOemRecoveryQuietMs + 9859);
+  core.poll(kOemRecoveryQuietMs + 9859 + kOemHoldoffMs);
+  const auto end = answer_oem_recovery(core, TxReason::RecoveryQueryInitial, 0xB0);
+  QC_CHECK(std::holds_alternative<UnknownStateAuthority>(core.snapshot(end).authority.state));
+  const auto off = answer_oem_recovery(core, TxReason::RecoveryQueryRetry, 0xB0);
+  const auto snapshot = core.snapshot(off);
+  const auto* timer = std::get_if<NoActiveTimerAuthority>(&snapshot.authority.timer);
+  QC_CHECK(timer && timer->confirmed_off);
+}
+
+// Only a wake renews the budget: a state frame can be the fan's own answer to
+// the query, and renewing on it would let query and answer repeat for ever.
+QC_TEST("wall_switch", "a state frame answering the first query cannot renew the budget") {
+  auto core = listening_for_oem_recovery();
+  MonotonicMs now = kOemRecoveryQuietMs;
+  for (const auto offset : {390U, 492U, 594U})
+    core.on_frame(ByteView(frame(0x30).bytes), now + offset);
+  core.poll(now + 594 + kOemHoldoffMs);
+  now = core.snapshot(0).recovery.due_ms;
+  core.poll(now);
+  const auto retry = lease_and_start(core, now, now);
+  QC_CHECK_EQ(retry.reason, TxReason::RecoveryQueryRetry);
+  core.on_tx_complete(retry.token, now + 200);
+  for (const auto offset : {390U, 492U, 594U})
+    core.on_frame(ByteView(frame(0x30).bytes), now + offset);
+  for (MonotonicMs at = now + 600; at < now + 60000; at += 500)
+    QC_CHECK(!requested_tx(core.poll(at)));
+  QC_CHECK_EQ(core.snapshot(now + 60000).state, CoordinatorState::Idle);
+  QC_CHECK_EQ(core.snapshot(now + 60000).logical_query_bursts, 2U);
+}
+
 QC_TEST("wall_switch", "partial and late reports restart quiet without renewing the budget") {
   for (const unsigned last : {450U, 610U, 1800U, 2400U}) {
     auto core = listening_for_oem_recovery();
