@@ -20,6 +20,18 @@ void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms, bool repeat) {
                                  : RecoveryPhase::QuietWait;
 }
 
+void RecoveryScheduler::arm_from_oem_wake(MonotonicMs now_ms, bool repeat) {
+  // The fan never sends a wake, so one heard after the first query starts a new
+  // exchange. That query's report predates it and cannot corroborate anything
+  // later, and the retry alone can never confirm: start over with both queries
+  // instead of staying Unknown until the heartbeat (#50). A state frame must
+  // not do this; it can be the fan's own answer, and query and answer would
+  // then renew each other for ever.
+  if (cause_ == RecoveryCause::OemActivity && queries_started_ == 1)
+    queries_started_ = 0;
+  arm_from_oem_activity(now_ms, repeat);
+}
+
 void RecoveryScheduler::arm_from_timer_expiry(MonotonicMs timer_deadline_ms) {
   initial_report_.reset();
   cause_ = RecoveryCause::EstimatedTimerExpiry;
