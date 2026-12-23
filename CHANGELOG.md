@@ -54,12 +54,13 @@ the rc.4 field retest. This section compares with v0.3.2.
 
 - A false Fan Confirmed Off is still possible, though unlikely: the
   controller must miss the switch's wake, the switch's Off must arrive within
-  about a second of a heartbeat or manual query, and the fan must miss that
-  Off. The next heartbeat corrects it.
+  about a second of one of the controller's own transmissions outside
+  recovery (usually a heartbeat), and the fan must miss that Off. Heartbeats
+  correct it, usually within two intervals (#68).
 - Two controllers paired to the same fan hear each other's status queries as
-  wall-switch wakes. After the switch is used they can keep querying in turn,
-  and the state is then Unknown most of the time. v0.3.2 does this too. Use
-  one controller per fan.
+  wall-switch wakes. They can keep querying in turn, and the state is then
+  Unknown most of the time. v0.3.2 does this too. Use one controller per fan
+  (#69).
 
 ### Hardware status
 
