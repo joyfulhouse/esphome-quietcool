@@ -306,6 +306,10 @@ the captured `1F` still qualify for consensus; outside OEM recovery this can
 also admit a coincident switch transmission. A marker `00` Off (e.g. `30`)
 asserts external priority even in an acceptance window: it cancels local
 work and leaves authority unknown rather than risking false Confirmed Off.
+A marker `10` Off (`90`/`A0`/`B0`) looks the same as a two-speed fan's reply.
+In a heartbeat or manual window one consensus of it still confirms Off, so a
+switch Off that lands there, after a missed wake, and that the fan also
+misses, gives a false Confirmed Off until the next heartbeat.
 Only `01` is response-only on the passive
 path. Values with bit 7 set remain ambiguous because preserved fan replies
 include `90`, `B0`, `B1`, `9F`, and `BF`. An ambiguous consensus opens a

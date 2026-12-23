@@ -23,14 +23,16 @@ the rc.4 field retest. This section compares with v0.3.2.
 
 ### Fixed
 
-- Builds on ESPHome 2026.12, which v0.3.2 does not (#59), and a send that
-  ESPHome refuses because a received packet is waiting no longer resets the
-  radio (#61).
+- Builds on ESPHome 2026.12, which v0.3.2 does not (#59). ESPHome 2026.12
+  can refuse a send while a received packet is waiting; the controller waits
+  briefly and offers the frame again before it falls back to a radio reset
+  (#61).
 - The controller no longer queries the fan about 4 seconds after a wall
   switch wakes, which could make the fan miss the switch's command. It waits
   for 11 seconds of quiet (#40, #50, #54, #56).
-- A wall switch's own frames are no longer published as the fan's state,
-  including a false Fan Confirmed Off (#50, #54, #56).
+- During recovery after wall-switch use, the switch's own frames are no longer
+  published as the fan's state, including a false Fan Confirmed Off (#50, #54,
+  #56). See the known limitations for the case that remains.
 - Using the wall switch twice in a row, for example to start the fan and then
   change its speed, could leave the state Unknown until the next heartbeat
   (5 minutes by default). This was found in the rc.4 field retest. A wake
@@ -47,6 +49,17 @@ the rc.4 field retest. This section compares with v0.3.2.
   26 seconds after the last press on a two-speed fan, because the state is
   published only when two queries agree. A missed reply can still leave it
   Unknown until the heartbeat.
+
+### Known limitations
+
+- A false Fan Confirmed Off is still possible, though unlikely: the
+  controller must miss the switch's wake, the switch's Off must arrive within
+  about a second of a heartbeat or manual query, and the fan must miss that
+  Off. The next heartbeat corrects it.
+- Two controllers paired to the same fan hear each other's status queries as
+  wall-switch wakes. After the switch is used they can keep querying in turn,
+  and the state is then Unknown most of the time. v0.3.2 does this too. Use
+  one controller per fan.
 
 ### Hardware status
 
