@@ -8,6 +8,14 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- A radio fault during the last attempt of a fan command no longer leaves the
+  controller waiting for a retry it is not allowed to send. In that state it
+  sent no heartbeats and ignored `Refresh Fan State` until the next command or
+  wall-switch use. The command now ends as `exhausted`, and the next heartbeat
+  finds the fan's real state. Host tests only; not tested on hardware.
+
 ## [0.3.3] - 2026-12-23
 
 The first stable release that builds on ESPHome 2026.12. It collects the
