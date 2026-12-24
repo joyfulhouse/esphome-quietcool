@@ -291,8 +291,8 @@ query alone can never corroborate an ambiguous report. A state frame does not
 renew the budget, because it can be the fan's own answer to the query.
 Another controller with the same sender ID sends the same `66 66` as a wake, so
 two of them would answer each other's queries without end (#69). A controller
-therefore starts at most two recoveries in a row while the state byte it hears
-stays the same. After that a wake still takes priority and invalidates the
+therefore starts at most two recoveries in a row while the state it hears
+stays the same (capability bits are ignored and every Off is equal). After that a wake still takes priority and invalidates the
 state, but starts no query; the state stays unknown until the next heartbeat or
 refresh. Hearing a changed state, from the switch, a command or an expired
 timer, lifts the bound at once; otherwise it ends 15 minutes after the last
