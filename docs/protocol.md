@@ -285,6 +285,10 @@ If a wake interrupts the last query, identical repeats less than 300 ms
 apart extend the holdoff without starting another cycle. A distinct frame
 (including the response to that wake) can start fresh recovery even inside
 the two-second holdoff.
+A wake heard after the first query, but before the second, starts a new cycle
+with both queries: the first report predates that wake and is dropped, and one
+query alone can never corroborate an ambiguous report. A state frame does not
+renew the budget, because it can be the fan's own answer to the query.
 A command-shaped report during OEM recovery could be a lost switch press, not
 a reply. Unless the consensus has corroborated fan-only capability bits,
 require matching state consensus in both query windows, separated by another
@@ -302,6 +306,10 @@ the captured `1F` still qualify for consensus; outside OEM recovery this can
 also admit a coincident switch transmission. A marker `00` Off (e.g. `30`)
 asserts external priority even in an acceptance window: it cancels local
 work and leaves authority unknown rather than risking false Confirmed Off.
+A marker `10` Off (`90`/`A0`/`B0`) looks the same as a two-speed fan's reply.
+Outside OEM recovery one consensus of it in a local window still confirms Off,
+so a switch Off that lands there, after a missed wake, and that the fan also
+misses, gives a false Confirmed Off until a later heartbeat corrects it (#68).
 Only `01` is response-only on the passive
 path. Values with bit 7 set remain ambiguous because preserved fan replies
 include `90`, `B0`, `B1`, `9F`, and `BF`. An ambiguous consensus opens a

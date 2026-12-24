@@ -210,7 +210,10 @@ CoreEffects ConfirmationCore::assert_oem_priority(
                             ? AuthorityLossReason::ExternalStateTraffic
                             : AuthorityLossReason::ExactOemQuery,
                         now_ms);
-  recovery_.arm_from_oem_activity(now_ms, repeat);
+  if (external_state)
+    recovery_.arm_from_oem_activity(now_ms, repeat);
+  else
+    recovery_.arm_from_oem_wake(now_ms, repeat);
   state_ = CoordinatorState::OemHoldoff;
   context_ = OemHoldoffContext{now_ms, byte};
   return effects;
