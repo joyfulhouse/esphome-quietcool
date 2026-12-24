@@ -201,6 +201,37 @@ QC_TEST("radio_recovery", "a fault on the last command attempt ends the transact
   }
 }
 
+QC_TEST("radio_recovery", "a last Off attempt that faults withdraws a confirmed running state") {
+  auto core = recovery_core();
+  core.request_state(FanState::command(Speed::Low, Duration::Off), 0);
+  const FrameBytes running{{0xCB, 0x00, 0x47, 0x39, 0xDF, 0xDF}};
+  std::size_t commands = 0;
+  for (MonotonicMs now = 0; now < 60000; now += 50) {
+    const auto effects = core.poll(now);
+    const auto tx = recovery_tx(effects);
+    if (tx && tx->reason == TxReason::TransactionCommand) {
+      core.on_tx_started(tx->token, now);
+      if (++commands < 6) {
+        core.on_tx_complete(tx->token, now + 10);
+        core.on_frame(ByteView(running.bytes), now + 500);
+        core.on_frame(ByteView(running.bytes), now + 600);
+        now += 600;
+      }
+    }
+    if (effect_count<RequestRadioReset>(effects) == 0U) continue;
+    QC_CHECK_EQ(commands, std::size_t{6});
+    QC_CHECK(std::holds_alternative<ConfirmedStateAuthority>(
+        core.snapshot(now).authority.state));
+    core.on_radio_recovered(now);
+    const auto snapshot = core.snapshot(now);
+    QC_CHECK_EQ(snapshot.state, CoordinatorState::ResponseTailQuarantine);
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(
+        snapshot.authority.state));
+    return;
+  }
+  QC_CHECK(false);  // the last attempt never faulted
+}
+
 QC_TEST("radio_recovery", "successful reset applies every typed resume route") {
   {
     auto fixture = command_lease();
