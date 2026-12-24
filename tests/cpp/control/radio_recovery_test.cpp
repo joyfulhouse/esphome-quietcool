@@ -170,6 +170,37 @@ QC_TEST("radio_recovery", "reset watchdog exhausts at the typed bound") {
       snapshot.authority.state));
 }
 
+QC_TEST("radio_recovery", "a fault on the last command attempt ends the transaction") {
+  for (const bool on : {true, false}) {
+    auto core = recovery_core();
+    core.request_state(FanState::command(
+        Speed::Low, on ? Duration::Continuous : Duration::Off), 0);
+    std::size_t commands = 0;
+    MonotonicMs now = 0;
+    // Every burst goes on air and then faults; every radio reset works.
+    for (; now < 60000; now += 50) {
+      const auto effects = core.poll(now);
+      if (const auto tx = recovery_tx(effects)) {
+        commands += tx->reason == TxReason::TransactionCommand;
+        core.on_tx_started(tx->token, now);
+      }
+      if (effect_count<RequestRadioReset>(effects) != 0U)
+        core.on_radio_recovered(now);
+    }
+    const auto snapshot = core.snapshot(now);
+    QC_CHECK_EQ(commands, on ? std::size_t{4} : std::size_t{6});
+    QC_CHECK_EQ(snapshot.state, CoordinatorState::Idle);
+    QC_CHECK(!snapshot.transaction);
+    QC_CHECK_EQ(snapshot.last_transaction_outcome.value(),
+                TransactionOutcome::Exhausted);
+    QC_CHECK(std::holds_alternative<UnknownStateAuthority>(
+        snapshot.authority.state));
+    // A heartbeat can find out the state again.
+    core.request_heartbeat(now, 300000);
+    QC_CHECK(recovery_tx(core.poll(now)).has_value());
+  }
+}
+
 QC_TEST("radio_recovery", "successful reset applies every typed resume route") {
   {
     auto fixture = command_lease();
