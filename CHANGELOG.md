@@ -8,31 +8,59 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.4-rc.1] - 2026-12-24
+
+This preview fixes three state problems: a false Fan Confirmed Off (#68),
+two controllers on one fan querying each other without end (#69), and a
+controller stuck after a radio fault (#72). Two of the fixes change what you
+see in Home Assistant; see Changed. **Nothing in this preview has run on
+hardware.** It was tested only with host tests and simulation. v0.3.3 stays the
+stable release.
+
+### Changed
+
+- **A two-speed fan that is newly found to be off is confirmed later.** After a
+  restart or `Refresh Fan State`, for example, Fan Confirmed Off turns on about
+  14-15 seconds after the query instead of within 1 second (#68). There is no
+  added delay for three-speed fans, for Off commands sent from Home Assistant,
+  or while Off is already confirmed.
+- **Waking the wall switch repeatedly without changing anything can leave the
+  state Unknown** (#69). After two recoveries within 15 minutes, another wake
+  that changes nothing leaves the state Unknown until the next heartbeat (5
+  minutes by default) or `Refresh Fan State`. The recovery after a switch press
+  counts as one of the two. A press that changes the fan's state still recovers
+  as before.
+
 ### Fixed
 
 - A wall switch's Off that lands during a boot, manual or heartbeat query can
-  no longer turn on Fan Confirmed Off by itself (#68). On a two-speed fan the
-  switch's Off and the fan's reply are the same bytes, so the controller now
-  asks once more. When a two-speed fan is newly found to be off, for example
-  after a restart or `Refresh Fan State`, Confirmed Off therefore turns on
-  about 14-15 seconds after the query instead of within 1 second. It is not
-  delayed for three-speed fans, for Off commands sent from Home Assistant, or
-  while Off is already confirmed. Host tests only; not tested on hardware.
+  no longer turn on Fan Confirmed Off by itself (#68, #70). On a two-speed fan
+  the switch's Off and the fan's reply are the same bytes, so the controller
+  now asks once more.
 - Two controllers paired to the same fan no longer query each other without end
-  (#69). Each took the other's status query for a wall-switch wake. After two
-  recoveries in a row without a change of the fan's state, a controller now
-  waits for its next heartbeat, for a changed state, or for 15 minutes. The
-  state can still be Unknown for minutes at a time with two controllers, so one
-  per fan remains the recommendation. With one controller the only difference
-  is that after two recoveries within 15 minutes, another wake that changes
-  nothing leaves the state Unknown until the next heartbeat or refresh. The
-  recovery after a switch press counts as one of the two. Host simulation only;
-  not tested on hardware.
+  (#69, #71). Each took the other's status query for a wall-switch wake. After
+  two recoveries in a row without a change of the fan's state, a controller now
+  waits for its next heartbeat, for a changed state, or for 15 minutes.
 - A radio fault during the last attempt of a fan command no longer leaves the
-  controller waiting for a retry it is not allowed to send. In that state it
-  sent no heartbeats and ignored `Refresh Fan State` until the next command or
-  wall-switch use. The command now ends as `exhausted`, and the next heartbeat
-  finds the fan's real state. Host tests only; not tested on hardware.
+  controller waiting for a retry it is not allowed to send (#72, #73). In that
+  state it sent no heartbeats and ignored `Refresh Fan State` until the next
+  command or wall-switch use. The command now ends as `exhausted`, and the next
+  heartbeat finds the fan's real state.
+
+### Known limitations
+
+- Use one controller per fan. With two, the state can still be Unknown for
+  minutes at a time, because each heartbeat of one controller looks like a
+  switch wake to the other.
+- If Off is already confirmed and the controller then misses both the wake and
+  the command that start the fan, Fan Confirmed Off stays on until a query
+  finds the fan running, usually the next heartbeat.
+
+### Upgrade and rollback
+
+Change every version reference (external component and remote assets) to
+`v0.3.4-rc.1`, clean the build files and rebuild. Pairing and the stored speed
+capability are kept. To roll back, return every reference to `v0.3.3`.
 
 ## [0.3.3] - 2026-12-23
 
@@ -367,7 +395,8 @@ and build available. No hardware retest is needed in unsuitable conditions.
   reference configuration with OLED status display.
 - Replaces the legacy YAML-only build (retained under `legacy/`).
 
-[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.4-rc.1...HEAD
+[0.3.4-rc.1]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3...v0.3.4-rc.1
 [0.3.3]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.2...v0.3.3
 [0.3.3-rc.4]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.3...v0.3.3-rc.4
 [0.3.3-rc.3]: https://github.com/joyfulhouse/esphome-quietcool/compare/v0.3.3-rc.2...v0.3.3-rc.3
