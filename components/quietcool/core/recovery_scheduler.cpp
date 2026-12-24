@@ -32,6 +32,16 @@ void RecoveryScheduler::arm_from_oem_wake(MonotonicMs now_ms, bool repeat) {
   arm_from_oem_activity(now_ms, repeat);
 }
 
+void RecoveryScheduler::arm_from_lone_report(FanState report,
+                                              MonotonicMs now_ms) {
+  // The query that brought the report counts as the first of the cycle, so one
+  // more matching answer settles it (#68).
+  cancel();
+  arm_from_oem_activity(now_ms);
+  note_query_started(now_ms);
+  corroborate_report(report, now_ms);
+}
+
 void RecoveryScheduler::arm_from_timer_expiry(MonotonicMs timer_deadline_ms) {
   initial_report_.reset();
   cause_ = RecoveryCause::EstimatedTimerExpiry;
