@@ -15,7 +15,7 @@ and this project adheres to
   switch's Off and the fan's reply are the same bytes, so the controller now
   asks once more. When a two-speed fan is newly found to be off, for example
   after a restart or `Refresh Fan State`, Confirmed Off therefore turns on
-  about 14 seconds after the query instead of within 1 second. It is not
+  about 14-15 seconds after the query instead of within 1 second. It is not
   delayed for three-speed fans, for Off commands sent from Home Assistant, or
   while Off is already confirmed. Host tests only; not tested on hardware.
 

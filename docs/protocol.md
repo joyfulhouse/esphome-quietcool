@@ -311,9 +311,9 @@ A switch Off can therefore land in a boot, manual or heartbeat window after a
 missed wake, while the fan misses it and keeps running. Unless Off was already
 confirmed, such a reply withdraws the old state and counts as the first report
 of a recovery cycle: one more query, after 11 s of quiet, must also answer Off
-(#68). Two windows still accept a single consensus: the one after this
-controller's own command, and the timer-expiry query, whose countdown already
-predicted Off.
+(#68). A single consensus is still enough after this controller's own command,
+including its fallback query, and for the timer-expiry query, whose countdown
+already predicted Off.
 Only `01` is response-only on the passive
 path. Values with bit 7 set remain ambiguous because preserved fan replies
 include `90`, `B0`, `B1`, `9F`, and `BF`. An ambiguous consensus opens a

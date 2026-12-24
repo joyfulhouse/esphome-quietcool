@@ -570,13 +570,17 @@ QC_TEST("wall_switch", "a lone query's Off is confirmed by one more matching que
     QC_CHECK(end - start < 15000U);
     QC_CHECK_EQ(core.snapshot(end).logical_query_bursts, 2U);
 
-    // Once Off is known, a heartbeat that agrees costs nothing extra.
-    const auto beat = start_lone_query(core, LoneQuery::Heartbeat, end + 300000);
-    consensus(core, 0x90, beat + 390);
-    core.poll(beat + kResponseTailEndMs + 1);
-    QC_CHECK(confirmed_off(core, beat + kResponseTailEndMs + 1));
-    QC_CHECK_EQ(core.snapshot(beat + kResponseTailEndMs + 1).state, CoordinatorState::Idle);
-    QC_CHECK_EQ(core.snapshot(beat + kResponseTailEndMs + 1).logical_query_bursts, 3U);
+    // Once Off is known, a heartbeat or refresh that agrees costs nothing extra.
+    std::uint32_t bursts = 2;
+    for (const auto next : {LoneQuery::Heartbeat, LoneQuery::Manual}) {
+      const auto again = start_lone_query(core, next, end + 300000U * (bursts - 1U));
+      consensus(core, 0x90, again + 390);
+      QC_CHECK(confirmed_off(core, again + 450));
+      core.poll(again + kResponseTailEndMs + 1);
+      const auto snapshot = core.snapshot(again + kResponseTailEndMs + 1);
+      QC_CHECK_EQ(snapshot.state, CoordinatorState::Idle);
+      QC_CHECK_EQ(snapshot.logical_query_bursts, ++bursts);
+    }
   }
 }
 

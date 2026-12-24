@@ -220,6 +220,10 @@ Capture as `06-refresh.log`. Press **Refresh Fan State**.
   `Last Confirmed Fan State` matches what the fan is actually doing.
 - If the fan is off, `Fan Confirmed Off` → On.
 
+If a two-speed fan is off and that was not already confirmed, the controller
+asks a second time (#68): expect two query bursts, the results after about
+14-15 seconds, and `Fan Evidence Source` = `recovery_query`.
+
 A query **cannot start the fan**. If the fan changes state at this step, stop
 and report it straight away.
 
