@@ -239,6 +239,7 @@ CoreEffects ConfirmationCore::handle_radio_recovered(MonotonicMs now_ms) {
     return {};
   }
   if (value.target == RadioRecoveryTarget::QuarantineStartedCommandThenRetry) {
+    CoreEffects effects;
     ++epoch_identity_;
     consensus_.reset();
     if (transaction_) {
@@ -246,14 +247,22 @@ CoreEffects ConfirmationCore::handle_radio_recovered(MonotonicMs now_ms) {
       last_command_completed_ms_ = value.target_anchor_ms;
       window_ = ResponseWindow::post_command(
           tx.id, AttemptNumber(tx.attempts_started), value.target_anchor_ms);
-      enter_tail(BeginRetryForTransaction{tx.id}, tx.requested);
+      if (transaction_->may_emit_another_command()) {
+        enter_tail(BeginRetryForTransaction{tx.id}, tx.requested);
+      } else {
+        // A retry could never be leased, and CommandPending would then refuse
+        // every heartbeat and refresh.
+        finish_transaction(TransactionOutcome::Exhausted, effects);
+        authority_.invalidate(AuthorityLossReason::TransactionExhausted, now_ms);
+        enter_tail(ReturnIdle{}, tx.requested);
+      }
     } else {
       window_ = ResponseWindow::classification_tail(value.target_anchor_ms);
       enter_tail(BeginDeferredCommand{},
                  value.expected_state.value_or(
                      FanState::command(Speed::Low, Duration::Off)));
     }
-    return {};
+    return effects;
   }
   if (value.target == RadioRecoveryTarget::FinishStartedQueryAsMiss &&
       value.reason && value.token) {
