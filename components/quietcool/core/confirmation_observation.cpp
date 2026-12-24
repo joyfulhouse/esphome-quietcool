@@ -304,6 +304,24 @@ CoreEffects ConfirmationCore::apply_consensus(const Consensus &value,
       enter_tail(ReturnIdle{}, value.state);
       return effects;
     }
+    // A two-speed fan's Off reply and the wall switch's Off command are the
+    // same bytes. If the switch's wake was missed and the fan missed its Off,
+    // one window would confirm Off on a running fan (#68). Unless Off was
+    // already known, withdraw the old state and ask once more. A timer-expiry
+    // reply is exempt: the countdown already predicted that Off.
+    const auto prior = authority_.capture_prior(now_ms);
+    const bool lone_query = source == EvidenceSource::BootQueryConsensus ||
+                            source == EvidenceSource::ManualQueryConsensus ||
+                            source == EvidenceSource::HeartbeatQueryConsensus;
+    if (lone_query && !value.state.is_on() &&
+        value.capability_evidence != CapabilityEvidence::Unambiguous &&
+        !(prior && !prior->state.is_on())) {
+      authority_.invalidate(AuthorityLossReason::ExternalStateTraffic, now_ms);
+      effects.add(PublishAuthorityEffect{authority_.snapshot(now_ms)});
+      recovery_.arm_from_lone_report(value.state, now_ms);
+      enter_tail(BeginRecoveryRetryWait{}, value.state);
+      return effects;
+    }
     // Both two-speed replies and running reports without capability bits
     // can be wall-switch traffic. Corroborate across recovery windows (#50).
     if (source == EvidenceSource::RecoveryQueryConsensus &&

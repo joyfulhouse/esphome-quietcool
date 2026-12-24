@@ -10,6 +10,14 @@ and this project adheres to
 
 ### Fixed
 
+- A wall switch's Off that lands during a boot, manual or heartbeat query can
+  no longer turn on Fan Confirmed Off by itself (#68). On a two-speed fan the
+  switch's Off and the fan's reply are the same bytes, so the controller now
+  asks once more. When a two-speed fan is newly found to be off, for example
+  after a restart or `Refresh Fan State`, Confirmed Off therefore turns on
+  about 14-15 seconds after the query instead of within 1 second. It is not
+  delayed for three-speed fans, for Off commands sent from Home Assistant, or
+  while Off is already confirmed. Host tests only; not tested on hardware.
 - Two controllers paired to the same fan no longer query each other without
   end (#69). Each took the other's status query for a wall-switch wake. After
   two recoveries in a row with no sign of a person, a controller now waits for
