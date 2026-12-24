@@ -21,15 +21,17 @@ stable release.
 
 - **A two-speed fan that is newly found to be off is confirmed later.** After a
   restart or `Refresh Fan State`, for example, Fan Confirmed Off turns on about
-  14-15 seconds after the query instead of within 1 second (#68). There is no
-  added delay for three-speed fans, for Off commands sent from Home Assistant,
-  or while Off is already confirmed.
+  14-15 seconds after the query instead of within 1 second (#68). It now takes
+  two answered queries: if the second reply is lost, the state stays Unknown
+  until the next heartbeat. There is no added delay for three-speed fans, for
+  Off commands sent from Home Assistant, or while Off is already confirmed.
 - **Waking the wall switch repeatedly without changing anything can leave the
-  state Unknown** (#69). After two recoveries within 15 minutes, another wake
-  that changes nothing leaves the state Unknown until the next heartbeat (5
-  minutes by default) or `Refresh Fan State`. The recovery after a switch press
-  counts as one of the two. A press that changes the fan's state still recovers
-  as before.
+  state Unknown** (#69). After two recoveries, another wake that changes nothing
+  leaves the state Unknown until the next heartbeat (every 5 minutes by default)
+  or `Refresh Fan State`, which is accepted from about 30 seconds after the
+  wake. The recovery after a switch press counts as one of the two. The limit
+  ends 15 minutes after the last counted recovery. A press that changes the
+  fan's state lifts it at once and recovers as before.
 
 ### Fixed
 
