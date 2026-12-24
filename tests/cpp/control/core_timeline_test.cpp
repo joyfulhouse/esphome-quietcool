@@ -516,6 +516,97 @@ QC_TEST("wall_switch", "RX before the expiry poll vetoes deferred Off") {
   }
 }
 
+// #68: outside recovery, a two-speed fan's Off reply and the switch's Off
+// command are the same bytes. Starts one query of each kind that has no
+// expectation of its own; returns the time its window opened.
+enum class LoneQuery { Boot, Manual, Heartbeat };
+constexpr std::array<LoneQuery, 3> kLoneQueries{
+    {LoneQuery::Boot, LoneQuery::Manual, LoneQuery::Heartbeat}};
+
+MonotonicMs start_lone_query(ConfirmationCore& core, LoneQuery kind,
+                             MonotonicMs at) {
+  if (kind == LoneQuery::Boot) core.on_radio_ready(at);
+  if (kind == LoneQuery::Manual) core.request_manual_refresh(at);
+  if (kind == LoneQuery::Heartbeat) core.request_heartbeat(at, 60000);
+  const auto query = lease_and_start(core, at, at);
+  core.on_tx_complete(query.token, at + 200);
+  return at;
+}
+
+bool confirmed_off(const ConfirmationCore& core, MonotonicMs at) {
+  const auto snapshot = core.snapshot(at);
+  const auto* timer = std::get_if<NoActiveTimerAuthority>(&snapshot.authority.timer);
+  return timer && timer->confirmed_off;
+}
+
+QC_TEST("wall_switch", "a switch Off the fan missed cannot confirm Off in a lone query window") {
+  for (const auto kind : kLoneQueries) {
+    auto core = provisioned();
+    const auto start = start_lone_query(core, kind, 100000);
+    consensus(core, 0xB0, start + 450);  // the switch; its wake was not heard
+    QC_CHECK(!confirmed_off(core, start + 510));
+    core.poll(start + kResponseTailEndMs + 1);
+    QC_CHECK(!confirmed_off(core, start + kResponseTailEndMs + 1));
+    // The fan still runs and says so.
+    const auto end = answer_oem_recovery(core, TxReason::RecoveryQueryRetry, 0xBF);
+    QC_CHECK(!confirmed_off(core, end));
+    for (auto at = end; at <= end + 40000; at += 500) {
+      QC_CHECK(!requested_tx(core.poll(at)));
+      QC_CHECK(!confirmed_off(core, at));
+    }
+    QC_CHECK_EQ(core.snapshot(end + 40000).state, CoordinatorState::Idle);
+    QC_CHECK_EQ(core.snapshot(end + 40000).logical_query_bursts, 2U);
+  }
+}
+
+QC_TEST("wall_switch", "a lone query's Off is confirmed by one more matching query") {
+  for (const auto kind : kLoneQueries) {
+    auto core = provisioned();
+    const auto start = start_lone_query(core, kind, 100000);
+    consensus(core, 0x90, start + 390);
+    core.poll(start + kResponseTailEndMs + 1);
+    const auto end = answer_oem_recovery(core, TxReason::RecoveryQueryRetry, 0x90);
+    QC_CHECK(confirmed_off(core, end));
+    QC_CHECK(end - start < 15000U);
+    QC_CHECK_EQ(core.snapshot(end).logical_query_bursts, 2U);
+
+    // Once Off is known, a heartbeat that agrees costs nothing extra.
+    const auto beat = start_lone_query(core, LoneQuery::Heartbeat, end + 300000);
+    consensus(core, 0x90, beat + 390);
+    core.poll(beat + kResponseTailEndMs + 1);
+    QC_CHECK(confirmed_off(core, beat + kResponseTailEndMs + 1));
+    QC_CHECK_EQ(core.snapshot(beat + kResponseTailEndMs + 1).state, CoordinatorState::Idle);
+    QC_CHECK_EQ(core.snapshot(beat + kResponseTailEndMs + 1).logical_query_bursts, 3U);
+  }
+}
+
+QC_TEST("wall_switch", "an unanswered second query leaves a lone Off unknown") {
+  auto core = provisioned();
+  consensus(core, 0x5F, 1000);  // known running
+  const auto start = start_lone_query(core, LoneQuery::Heartbeat, 100000);
+  consensus(core, 0x90, start + 390);
+  QC_CHECK(std::holds_alternative<UnknownStateAuthority>(
+      core.snapshot(start + 450).authority.state));
+  for (auto at = start + 500; at <= start + 60000; at += 100) {
+    if (const auto query = requested_tx(core.poll(at))) {
+      core.on_tx_started(query->token, at);
+      core.on_tx_complete(query->token, at + 200);
+    }
+    QC_CHECK(!confirmed_off(core, at));
+  }
+  QC_CHECK_EQ(core.snapshot(start + 60000).state, CoordinatorState::Idle);
+  QC_CHECK_EQ(core.snapshot(start + 60000).logical_query_bursts, 2U);
+}
+
+QC_TEST("wall_switch", "a three-speed Off still confirms from one query") {
+  for (const auto kind : kLoneQueries) {
+    auto core = provisioned();
+    const auto start = start_lone_query(core, kind, 100000);
+    consensus(core, 0xE0, start + 390);  // no command carries these bits
+    QC_CHECK(confirmed_off(core, start + 450));
+  }
+}
+
 QC_TEST("recovery", "missed initial query quarantines its tail before retry wait") {
   auto core = provisioned();
   const auto oem = FrameCodec::encode_query(sender());
