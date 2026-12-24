@@ -8,6 +8,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- A wall switch's Off that lands during a boot, manual or heartbeat query can
+  no longer turn on Fan Confirmed Off by itself (#68). On a two-speed fan the
+  switch's Off and the fan's reply are the same bytes, so the controller now
+  asks once more. When a two-speed fan is newly found to be off, for example
+  after a restart or `Refresh Fan State`, Confirmed Off therefore turns on
+  about 14 seconds after the query instead of within 1 second. It is not
+  delayed for three-speed fans, for Off commands sent from Home Assistant, or
+  while Off is already confirmed. Host tests only; not tested on hardware.
+
 ## [0.3.3] - 2026-12-23
 
 The first stable release that builds on ESPHome 2026.12. It collects the
