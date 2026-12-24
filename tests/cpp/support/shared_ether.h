@@ -27,6 +27,9 @@ class SharedEther final {
     MonotonicMs heartbeat_ms{0};
     // Chance that a receiver misses a whole burst.
     std::uint32_t loss_percent{0};
+    // False: too far apart, though both hear the fan and the switch.
+    bool controllers_hear_each_other{true};
+    MonotonicMs press_delay_ms{4400};
   };
   struct Controller final {
     explicit Controller(std::uint32_t seed) : core(CoreConfig{seed}) {}
@@ -55,10 +58,15 @@ class SharedEther final {
     }
   }
 
-  // A person at the switch: the wake, and the command 4.4 s later if there is one.
+  // A person at the switch: the wake, and the command later if there is one.
   void use_switch(MonotonicMs at_ms, std::optional<std::uint8_t> command) {
     send(at_ms, kSwitch, 0x66);
-    if (command) send(at_ms + 4400U, kSwitch, *command);
+    if (command) send(at_ms + config_.press_delay_ms, kSwitch, *command);
+  }
+
+  // Home Assistant commands one controller now.
+  void command(std::size_t i, FanState state) {
+    apply(i, controllers_[i].core.request_state(state, now_ms_));
   }
 
   void run_until(MonotonicMs end_ms) {
@@ -139,7 +147,10 @@ class SharedEther final {
     for (std::size_t i = 0; i < controllers_.size(); ++i) {
       auto& c = controllers_[i];
       const bool deaf = c.tx_start_ms < frame.end_ms && c.tx_end_ms > frame.start_ms;
-      if (frame.source == i || deaf || (frame.missed_by >> i & 1U)) continue;
+      const bool hidden = frame.source < controllers_.size() &&
+                          !config_.controllers_hear_each_other;
+      if (frame.source == i || deaf || hidden || (frame.missed_by >> i & 1U))
+        continue;
       apply(i, c.core.on_frame(ByteView(bytes.bytes), now_ms_));
     }
     if (frame.source == kFan) return;

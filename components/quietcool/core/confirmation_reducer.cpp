@@ -286,6 +286,9 @@ CoreEffects ConfirmationCore::on_frame(ByteView input, MonotonicMs now_ms) {
   }
   if (!sender_)
     return {};
+  const auto heard = FrameRecovery::recover_response(input, *sender_);
+  if (heard && heard.value().kind == ResponseKind::Normal)
+    recovery_.note_state_heard(heard.value().state);
   const auto classified =
       classifier_.classify(input, *sender_, receive_context(), now_ms);
   EventKind kind = EventKind::FrameReceived;

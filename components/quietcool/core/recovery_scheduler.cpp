@@ -3,10 +3,6 @@
 namespace quietcool {
 
 void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms, bool repeat) {
-  // A fan answers a wake or a query within about a second. A state frame later
-  // than that needs a person at a switch or another controller's command.
-  if (now_ms > saturating_add(last_wake_or_query_ms_, kResponseTailEndMs))
-    unprompted_cycles_ = 0;
   initial_report_.reset();
   // Interrupting the last query marks it Complete. The next frame of
   // that same wake must not buy another pair of queries.
@@ -20,7 +16,11 @@ void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms, bool repeat) {
   due_ms_ = saturating_add(now_ms, kOemRecoveryQuietMs);
   expires_ms_ = saturating_add(now_ms, kOemRecoveryMaxAgeMs);
   if (!same_cycle) queries_started_ = 0;
-  // Out of cycles: stay silent and Unknown, and expire to Idle like a spent one.
+  // Another controller's query is the same frame as a wake, and answering each
+  // other's queries would never end (#69). Out of cycles: stay silent and
+  // Unknown, and expire to Idle like a spent one.
+  if (now_ms > saturating_add(last_cycle_ms_, kUnpromptedRecoveryMemoryMs))
+    unprompted_cycles_ = 0;
   const bool spent = queries_started_ >= 2 ||
                      (queries_started_ == 0 &&
                       unprompted_cycles_ >= kMaxUnpromptedRecoveries);
@@ -36,9 +36,6 @@ void RecoveryScheduler::arm_from_oem_wake(MonotonicMs now_ms, bool repeat) {
   // then renew each other for ever.
   if (cause_ == RecoveryCause::OemActivity && queries_started_ == 1)
     queries_started_ = 0;
-  // A wake alone is no proof of a person: another controller's query is the same
-  // frame, and answering each other's queries would never end (#69).
-  note_wake_or_query(now_ms);
   arm_from_oem_activity(now_ms, repeat);
 }
 
@@ -48,7 +45,8 @@ void RecoveryScheduler::arm_from_lone_report(FanState report,
   // more matching answer settles it (#68).
   cancel();
   arm_from_oem_activity(now_ms);
-  note_query_started(now_ms);
+  queries_started_ = 1;
+  phase_ = RecoveryPhase::InitialResponse;
   corroborate_report(report, now_ms);
 }
 
@@ -90,14 +88,23 @@ RecoveryDue RecoveryScheduler::poll(MonotonicMs now_ms) const {
                                 : TxReason::RecoveryQueryRetry};
 }
 
-void RecoveryScheduler::note_query_started(MonotonicMs) {
+void RecoveryScheduler::note_state_heard(FanState state) {
+  // With nobody acting, the fan repeats one state for ever. A changed state is
+  // a press, a command or an expired timer, and deserves fresh recoveries.
+  if (last_heard_ && !last_heard_->semantically_equals(state))
+    unprompted_cycles_ = 0;
+  last_heard_ = state;
+}
+
+void RecoveryScheduler::note_query_started(MonotonicMs now_ms) {
   if (!cause_ || queries_started_ == 0xFF) return;
   ++queries_started_;
   // Count a cycle at its first query. Its retry stays allowed, so of two
   // controllers the last one to stop can still confirm the state.
-  if (cause_ == RecoveryCause::OemActivity && queries_started_ == 1 &&
-      unprompted_cycles_ < kMaxUnpromptedRecoveries)
-    ++unprompted_cycles_;
+  if (cause_ == RecoveryCause::OemActivity && queries_started_ == 1) {
+    if (unprompted_cycles_ < kMaxUnpromptedRecoveries) ++unprompted_cycles_;
+    last_cycle_ms_ = now_ms;
+  }
   phase_ = queries_started_ == 1 ? RecoveryPhase::InitialResponse
                                  : RecoveryPhase::RetryResponse;
 }

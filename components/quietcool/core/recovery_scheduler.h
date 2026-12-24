@@ -34,8 +34,7 @@ class RecoveryScheduler final {
   void cancel();
   RecoveryDue poll(MonotonicMs now_ms) const;
   void note_query_started(MonotonicMs now_ms);
-  void note_wake_or_query(MonotonicMs now_ms) { last_wake_or_query_ms_ = now_ms; }
-  void note_local_command() { unprompted_cycles_ = 0; }
+  void note_state_heard(FanState state);
   void note_consensus();
   bool corroborate_report(FanState state, MonotonicMs now_ms);
   void defer_retry_after(MonotonicMs last_activity_ms);
@@ -50,9 +49,10 @@ class RecoveryScheduler final {
   MonotonicMs expires_ms_{0};
   std::uint8_t queries_started_{0};
   std::optional<FanState> initial_report_;
-  // Outlive cancel(): confirming a state does not show that a person is there.
-  MonotonicMs last_wake_or_query_ms_{0};
+  // These outlive cancel(): confirming a state does not show that anyone acted.
+  std::optional<FanState> last_heard_;
   std::uint8_t unprompted_cycles_{0};
+  MonotonicMs last_cycle_ms_{0};
   std::uint32_t jitter_seed_;
 };
 

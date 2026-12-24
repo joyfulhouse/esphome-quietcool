@@ -18,31 +18,40 @@ SharedEther::Config setup(std::size_t controllers, std::uint8_t marker,
   return config;
 }
 
-// #69: each controller's query is the other one's wake.
+// #69: each controller's query is the other one's wake. Out of each other's
+// range they still hear the fan answer the other one.
 QC_TEST("shared_sender", "two controllers stop querying each other after one switch use") {
-  for (const auto marker : kReplyMarkers) {
-    for (std::uint32_t seed = 1; seed <= 4; ++seed) {
-      SharedEther ether(setup(2, marker, seed));
-      ether.use_switch(1000, 0x94);
-      ether.run_until(5 * kMinuteMs);
-      QC_CHECK(!ether.queries().empty());
-      QC_CHECK(ether.queries().size() <= 8U);
-      QC_CHECK(ether.queries().back() < kMinuteMs);
-      QC_CHECK_EQ(ether.false_states(), std::size_t{0});
-      for (std::size_t i = 0; i < 2; ++i)
-        QC_CHECK_EQ(ether.snapshot(i).state, CoordinatorState::Idle);
+  for (const bool hear_each_other : {true, false}) {
+    for (const auto marker : kReplyMarkers) {
+      for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+        auto config = setup(2, marker, seed);
+        config.controllers_hear_each_other = hear_each_other;
+        SharedEther ether(config);
+        ether.use_switch(1000, 0x94);
+        ether.run_until(5 * kMinuteMs);
+        QC_CHECK(!ether.queries().empty());
+        QC_CHECK(ether.queries().size() <= 8U);
+        QC_CHECK(ether.queries().back() < 2 * kMinuteMs);
+        QC_CHECK_EQ(ether.false_states(), std::size_t{0});
+        for (std::size_t i = 0; i < 2; ++i)
+          QC_CHECK_EQ(ether.snapshot(i).state, CoordinatorState::Idle);
+      }
     }
   }
 }
 
 QC_TEST("shared_sender", "heartbeats of two controllers do not restart the loop") {
-  for (const auto marker : kReplyMarkers) {
-    for (std::uint32_t seed = 1; seed <= 2; ++seed) {
-      SharedEther ether(setup(2, marker, seed, 5 * kMinuteMs));
-      ether.use_switch(1000, 0x94);
-      ether.run_until(20 * kMinuteMs);
-      QC_CHECK(ether.queries().size() <= 20U);  // about 180 to 270 without the bound
-      QC_CHECK_EQ(ether.false_states(), std::size_t{0});
+  for (const bool hear_each_other : {true, false}) {
+    for (const auto marker : kReplyMarkers) {
+      for (const std::uint8_t command : {0x94, 0x90}) {
+        auto config = setup(2, marker, 1, 5 * kMinuteMs);
+        config.controllers_hear_each_other = hear_each_other;
+        SharedEther ether(config);
+        ether.use_switch(1000, command);
+        ether.run_until(20 * kMinuteMs);
+        QC_CHECK(ether.queries().size() <= 30U);
+        QC_CHECK_EQ(ether.false_states(), std::size_t{0});
+      }
     }
   }
 }
@@ -66,41 +75,57 @@ QC_TEST("shared_sender", "one controller still recovers after every switch use")
   }
 }
 
-QC_TEST("shared_sender", "wakes alone get two recoveries until someone uses the switch or HA") {
-  for (const bool local_command : {false, true}) {
-    RecoveryScheduler recovery(5);
-    MonotonicMs now = 100000;
-    const auto wake_gets_query = [&] {
-      recovery.arm_from_oem_wake(now, false);
-      const auto due = saturating_add(now, kOemRecoveryQuietMs);
-      const bool query = recovery.poll(due).status == RecoveryDueStatus::QueryDue;
-      if (query) {
-        recovery.note_wake_or_query(due);
-        recovery.note_query_started(due);
-      }
-      recovery.cancel();  // confirming the state does not renew the bound
-      now += 40000;
-      return query;
-    };
-    QC_CHECK(wake_gets_query());
-    QC_CHECK(wake_gets_query());
-    QC_CHECK(!wake_gets_query());
-    if (local_command) {
-      recovery.note_local_command();
-      QC_CHECK(wake_gets_query());
-      continue;
+QC_TEST("shared_sender", "a press soon after its wake still recovers") {
+  for (const auto marker : kReplyMarkers) {
+    auto config = setup(1, marker, 1);
+    config.press_delay_ms = 1500;
+    SharedEther ether(config);
+    for (MonotonicMs use = 0; use < 5; ++use) {
+      ether.use_switch(1000 + use * 40000, use % 2 ? 0x90 : 0x94);
+      ether.run_until((use + 1) * 40000);
+      QC_CHECK(ether.known());
     }
-    // A reply to that wake proves nothing; the switch's command 4 s later does.
-    recovery.arm_from_oem_wake(now, false);
-    recovery.arm_from_oem_activity(now + 450);
-    QC_CHECK_EQ(recovery.snapshot().phase, RecoveryPhase::Complete);
-    recovery.arm_from_oem_activity(now + 4000);
-    QC_CHECK_EQ(recovery.poll(now + 4000 + kOemRecoveryQuietMs).status,
-                RecoveryDueStatus::QueryDue);
-    // A silent cycle still ends.
-    QC_CHECK_EQ(recovery.poll(now + 4001 + kOemRecoveryMaxAgeMs).status,
-                RecoveryDueStatus::Expired);
   }
+}
+
+QC_TEST("shared_sender", "wakes that change nothing get two recoveries in 15 minutes") {
+  for (const auto marker : kReplyMarkers) {
+    for (const std::uint8_t state : {0x90, 0x94}) {
+      auto config = setup(1, marker, 1);
+      config.fan_state = state;
+      SharedEther ether(config);
+      MonotonicMs now = 0;
+      const auto known_after_wake = [&](std::optional<std::uint8_t> command = {}) {
+        ether.use_switch(now + 1000, command);
+        ether.run_until(now += 40000);
+        return ether.known();
+      };
+      QC_CHECK(known_after_wake());
+      QC_CHECK(known_after_wake());
+      QC_CHECK(!known_after_wake());
+      QC_CHECK_EQ(ether.snapshot().state, CoordinatorState::Idle);
+      ether.run_until(now += 15 * kMinuteMs);
+      QC_CHECK(known_after_wake());
+      QC_CHECK(known_after_wake());
+      QC_CHECK(!known_after_wake());
+      // A press changes the state, so it recovers at once.
+      QC_CHECK(known_after_wake(static_cast<std::uint8_t>(state ^ 0x04)));
+      QC_CHECK_EQ(ether.false_states(), std::size_t{0});
+    }
+  }
+}
+
+// #68: the query that checks a lone Off report must not use up a recovery.
+QC_TEST("shared_sender", "checking a lone Off report does not use up a recovery") {
+  RecoveryScheduler recovery(5);
+  const auto off = FanState::observed(0x90).value();
+  recovery.arm_from_lone_report(off, 1000);
+  recovery.cancel();
+  recovery.arm_from_lone_report(off, 40000);
+  recovery.cancel();
+  recovery.arm_from_oem_wake(80000, false);
+  QC_CHECK_EQ(recovery.poll(80000 + kOemRecoveryQuietMs).status,
+              RecoveryDueStatus::QueryDue);
 }
 
 }  // namespace

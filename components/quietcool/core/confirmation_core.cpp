@@ -127,7 +127,6 @@ CoreEffects ConfirmationCore::handle_command_request(FanState requested,
     return {};
   if (transaction_ids_.exhausted())
     return refuse(RefusalReason::IdExhausted);
-  recovery_.note_local_command();
   const auto prior = transaction_
                          ? transaction_->snapshot().prior_authority
                          : (deferred_prior_ ? deferred_prior_
