@@ -66,5 +66,42 @@ QC_TEST("shared_sender", "one controller still recovers after every switch use")
   }
 }
 
+QC_TEST("shared_sender", "wakes alone get two recoveries until someone uses the switch or HA") {
+  for (const bool local_command : {false, true}) {
+    RecoveryScheduler recovery(5);
+    MonotonicMs now = 100000;
+    const auto wake_gets_query = [&] {
+      recovery.arm_from_oem_wake(now, false);
+      const auto due = saturating_add(now, kOemRecoveryQuietMs);
+      const bool query = recovery.poll(due).status == RecoveryDueStatus::QueryDue;
+      if (query) {
+        recovery.note_wake_or_query(due);
+        recovery.note_query_started(due);
+      }
+      recovery.cancel();  // confirming the state does not renew the bound
+      now += 40000;
+      return query;
+    };
+    QC_CHECK(wake_gets_query());
+    QC_CHECK(wake_gets_query());
+    QC_CHECK(!wake_gets_query());
+    if (local_command) {
+      recovery.note_local_command();
+      QC_CHECK(wake_gets_query());
+      continue;
+    }
+    // A reply to that wake proves nothing; the switch's command 4 s later does.
+    recovery.arm_from_oem_wake(now, false);
+    recovery.arm_from_oem_activity(now + 450);
+    QC_CHECK_EQ(recovery.snapshot().phase, RecoveryPhase::Complete);
+    recovery.arm_from_oem_activity(now + 4000);
+    QC_CHECK_EQ(recovery.poll(now + 4000 + kOemRecoveryQuietMs).status,
+                RecoveryDueStatus::QueryDue);
+    // A silent cycle still ends.
+    QC_CHECK_EQ(recovery.poll(now + 4001 + kOemRecoveryMaxAgeMs).status,
+                RecoveryDueStatus::Expired);
+  }
+}
+
 }  // namespace
 }  // namespace quietcool

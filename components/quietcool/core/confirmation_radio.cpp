@@ -97,6 +97,7 @@ CoreEffects ConfirmationCore::handle_tx_started(TxToken token,
   }
   if (const auto *lease = std::get_if<QueryLeaseContext>(&context_)) {
     ++query_bursts_;
+    recovery_.note_wake_or_query(now_ms);
     if (lease->purpose == QueryPurpose::Recovery)
       recovery_.note_query_started(now_ms);
     if (lease->purpose == QueryPurpose::Manual)

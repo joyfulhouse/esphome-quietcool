@@ -3,6 +3,10 @@
 namespace quietcool {
 
 void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms, bool repeat) {
+  // A fan answers a wake or a query within about a second. A state frame later
+  // than that needs a person at a switch or another controller's command.
+  if (now_ms > saturating_add(last_wake_or_query_ms_, kResponseTailEndMs))
+    unprompted_cycles_ = 0;
   initial_report_.reset();
   // Interrupting the last query marks it Complete. The next frame of
   // that same wake must not buy another pair of queries.
@@ -16,8 +20,11 @@ void RecoveryScheduler::arm_from_oem_activity(MonotonicMs now_ms, bool repeat) {
   due_ms_ = saturating_add(now_ms, kOemRecoveryQuietMs);
   expires_ms_ = saturating_add(now_ms, kOemRecoveryMaxAgeMs);
   if (!same_cycle) queries_started_ = 0;
-  phase_ = queries_started_ >= 2 ? RecoveryPhase::Complete
-                                 : RecoveryPhase::QuietWait;
+  // Out of cycles: stay silent and Unknown, and expire to Idle like a spent one.
+  const bool spent = queries_started_ >= 2 ||
+                     (queries_started_ == 0 &&
+                      unprompted_cycles_ >= kMaxUnpromptedRecoveries);
+  phase_ = spent ? RecoveryPhase::Complete : RecoveryPhase::QuietWait;
 }
 
 void RecoveryScheduler::arm_from_oem_wake(MonotonicMs now_ms, bool repeat) {
@@ -29,6 +36,9 @@ void RecoveryScheduler::arm_from_oem_wake(MonotonicMs now_ms, bool repeat) {
   // then renew each other for ever.
   if (cause_ == RecoveryCause::OemActivity && queries_started_ == 1)
     queries_started_ = 0;
+  // A wake alone is no proof of a person: another controller's query is the same
+  // frame, and answering each other's queries would never end (#69).
+  note_wake_or_query(now_ms);
   arm_from_oem_activity(now_ms, repeat);
 }
 
@@ -73,6 +83,11 @@ RecoveryDue RecoveryScheduler::poll(MonotonicMs now_ms) const {
 void RecoveryScheduler::note_query_started(MonotonicMs) {
   if (!cause_ || queries_started_ == 0xFF) return;
   ++queries_started_;
+  // Count a cycle at its first query. Its retry stays allowed, so of two
+  // controllers the last one to stop can still confirm the state.
+  if (cause_ == RecoveryCause::OemActivity && queries_started_ == 1 &&
+      unprompted_cycles_ < kMaxUnpromptedRecoveries)
+    ++unprompted_cycles_;
   phase_ = queries_started_ == 1 ? RecoveryPhase::InitialResponse
                                  : RecoveryPhase::RetryResponse;
 }

@@ -289,6 +289,13 @@ A wake heard after the first query, but before the second, starts a new cycle
 with both queries: the first report predates that wake and is dropped, and one
 query alone can never corroborate an ambiguous report. A state frame does not
 renew the budget, because it can be the fan's own answer to the query.
+Another controller with the same sender ID sends the same `66 66` as a wake, so
+two of them would answer each other's queries without end (#69). After two
+recoveries in a row with no sign of a person, further wakes still take priority
+and invalidate the state, but start no query; the state stays unknown until the
+next heartbeat or refresh. A command from Home Assistant, or a state frame more
+than 2.5 s after the last wake or query, later than any fan reply, lifts the
+bound.
 A command-shaped report during OEM recovery could be a lost switch press, not
 a reply. Unless the consensus has corroborated fan-only capability bits,
 require matching state consensus in both query windows, separated by another

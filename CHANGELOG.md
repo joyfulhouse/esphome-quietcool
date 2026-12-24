@@ -8,6 +8,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- Two controllers paired to the same fan no longer query each other without
+  end (#69). Each took the other's status query for a wall-switch wake. After
+  two recoveries in a row with no sign of a person, a controller now waits for
+  its next heartbeat. The state can still be Unknown for minutes at a time with
+  two controllers, so one per fan remains the recommendation. With one
+  controller the only difference is that waking the switch three or more times
+  in a row without pressing anything leaves the state Unknown until the next
+  heartbeat. Host simulation only; not tested on hardware.
+
 ## [0.3.3] - 2026-12-23
 
 The first stable release that builds on ESPHome 2026.12. It collects the

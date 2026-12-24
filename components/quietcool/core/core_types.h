@@ -222,6 +222,8 @@ constexpr MonotonicMs kInterFrameGapMs = 45;
 constexpr MonotonicMs kOemHoldoffMs = 2000;
 constexpr MonotonicMs kOemRecoveryQuietMs = 11000;
 constexpr MonotonicMs kOemRecoveryMaxAgeMs = 30000;
+// OEM recoveries in a row with no sign of a person at a switch or in HA (#69).
+constexpr std::uint8_t kMaxUnpromptedRecoveries = 2;
 constexpr MonotonicMs kTimerExpiryRecoveryMaxAgeMs = 5000;
 constexpr MonotonicMs kTxLeaseStartWatchdogMs = 500;
 constexpr MonotonicMs kTxBurstWatchdogMs = 1500;
