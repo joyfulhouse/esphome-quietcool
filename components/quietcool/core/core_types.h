@@ -222,6 +222,10 @@ constexpr MonotonicMs kInterFrameGapMs = 45;
 constexpr MonotonicMs kOemHoldoffMs = 2000;
 constexpr MonotonicMs kOemRecoveryQuietMs = 11000;
 constexpr MonotonicMs kOemRecoveryMaxAgeMs = 30000;
+// Recoveries allowed in a row while the fan's state does not change, and how
+// long one counts (#69).
+constexpr std::uint8_t kMaxUnpromptedRecoveries = 2;
+constexpr MonotonicMs kUnpromptedRecoveryMemoryMs = 900000;
 constexpr MonotonicMs kTimerExpiryRecoveryMaxAgeMs = 5000;
 constexpr MonotonicMs kTxLeaseStartWatchdogMs = 500;
 constexpr MonotonicMs kTxBurstWatchdogMs = 1500;
