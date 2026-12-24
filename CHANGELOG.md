@@ -18,15 +18,16 @@ and this project adheres to
   about 14-15 seconds after the query instead of within 1 second. It is not
   delayed for three-speed fans, for Off commands sent from Home Assistant, or
   while Off is already confirmed. Host tests only; not tested on hardware.
-- Two controllers paired to the same fan no longer query each other without
-  end (#69). Each took the other's status query for a wall-switch wake. After
-  two recoveries in a row without a change of the fan's state, a controller now
+- Two controllers paired to the same fan no longer query each other without end
+  (#69). Each took the other's status query for a wall-switch wake. After two
+  recoveries in a row without a change of the fan's state, a controller now
   waits for its next heartbeat, for a changed state, or for 15 minutes. The
   state can still be Unknown for minutes at a time with two controllers, so one
   per fan remains the recommendation. With one controller the only difference
   is that after two recoveries within 15 minutes, another wake that changes
   nothing leaves the state Unknown until the next heartbeat or refresh. The
-  recovery after a switch press counts as one of the two. Host simulation only; not tested on hardware.
+  recovery after a switch press counts as one of the two. Host simulation only;
+  not tested on hardware.
 - A radio fault during the last attempt of a fan command no longer leaves the
   controller waiting for a retry it is not allowed to send. In that state it
   sent no heartbeats and ignored `Refresh Fan State` until the next command or
